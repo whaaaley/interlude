@@ -1,0 +1,52 @@
+[files]
+[files.".canon-shared/owner.toml"]
+
+[[files.".canon-shared/owner.toml".file]]
+why = "owner.toml leaves every public project; standards checks for the name itself."
+verdict = "project"
+behavior = "which shared rule files the project holds"
+[files.".github/workflows/check.yaml"]
+
+[[files.".github/workflows/check.yaml".2084dc2257be]]
+why = "The comment names the project the tests belong to."
+verdict = "project"
+behavior = "none, the comment names this project"
+
+[[files.".github/workflows/check.yaml".3ca8428584c1]]
+why = "One of interlude's tests has saga itself run the hook, and motto's need no other program."
+verdict = "project"
+behavior = "the tests on Linux run with saga installed"
+
+[[files.".github/workflows/check.yaml".5e5f3c32890c]]
+why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
+verdict = "project"
+behavior = "which released version of the tool checks or releases the project"
+
+[[files.".github/workflows/check.yaml".82315254091c]]
+why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
+verdict = "project"
+behavior = "which released version of the tool checks or releases the project"
+[files.".github/workflows/release.yaml"]
+
+[[files.".github/workflows/release.yaml".48e7ce1c68a3]]
+why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
+verdict = "project"
+behavior = "which released version of the tool checks or releases the project"
+[files.".hooks/commit-msg"]
+
+[[files.".hooks/commit-msg".7ee80bfd8678]]
+why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
+verdict = "project"
+behavior = "which released version of the tool checks or releases the project"
+[files."scripts/check"]
+
+[[files."scripts/check".c61bdc8af98d]]
+why = "The comment names the project the checks belong to."
+verdict = "project"
+behavior = "none, the comment names this project"
+[files."scripts/loc.sh"]
+
+[[files."scripts/loc.sh".53acc4db810f]]
+why = "Each project's size chart compares it with the tools that do the same job."
+verdict = "project"
+behavior = "which projects the size chart shows"

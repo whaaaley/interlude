@@ -1,0 +1,222 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// The test program stands in for gh when it is started under that name, since a script can't on Windows.
+func TestMain(m *testing.M) {
+	if name := filepath.Base(os.Args[0]); name == "gh" || name == "gh.exe" {
+		os.Exit(actAsGh(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+// actAsGh answers as gh does for the repositories shop and api, and for the folder it runs in.
+func actAsGh(args []string) int {
+	asked := strings.Join(args, " ")
+	number, repository := 7, "shop"
+	if strings.Contains(asked, "octocat/api") {
+		number, repository = 9, "api"
+	}
+	if strings.Contains(asked, "octocat/gone") || os.Getenv("GH_FAILS") != "" {
+		fmt.Fprintln(os.Stderr, "GraphQL: Could not resolve to a Repository\nmore")
+		return 1
+	}
+	title := "Say hello"
+	if strings.Contains(asked, "--author octocat") {
+		title = "Say hello, by octocat"
+	}
+	fmt.Printf(`[{"number":%d,"title":%q,"url":"https://github.com/octocat/%s/issues/%d","labels":[{"name":"bug"}]}]`, number, title, repository, number)
+	return 0
+}
+
+// setUp makes a project below a home of its own, with gh on the PATH, and moves there.
+func setUp(t *testing.T, settings string) string {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, project := filepath.Join(home, "bin"), filepath.Join(home, "work", "shop")
+	for _, folder := range []string{bin, project, filepath.Join(home, "config", "interlude")} {
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := "gh"
+	if runtime.GOOS == "windows" {
+		gh = "gh.exe"
+	}
+	write(t, filepath.Join(bin, gh), string(program), 0o755)
+	if settings != "" {
+		write(t, filepath.Join(home, "config", "interlude", "interlude.toml"), settings, 0o644)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Chdir(project)
+	return home
+}
+
+func write(t *testing.T, path, text string, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const (
+	own       = `{"id":"#7","title":"Say hello","status":"open","labels":["bug"],"link":"https://github.com/octocat/shop/issues/7"}` + "\n"
+	shop      = `{"id":"shop#7","title":"Say hello","status":"open","labels":["shop","bug"],"link":"https://github.com/octocat/shop/issues/7"}` + "\n"
+	api       = `{"id":"api#9","title":"Say hello","status":"open","labels":["api","bug"],"link":"https://github.com/octocat/api/issues/9"}` + "\n"
+	item      = `{"id":"TODO:1","title":"Water the plants","status":"open","link":"TODO.md"}` + "\n"
+	elsewhere = `{"id":"PLAN:1","title":"Paint the door","status":"open","link":"../plan/PLAN.md"}` + "\n"
+)
+
+func TestIssues(t *testing.T) {
+	block := "version = 1\n[project.\"~/work/shop\"]\n"
+	for _, test := range []struct{ name, settings, args, want string }{
+		{"github, of the folder", "", "github", own},
+		{"todo, of the folder", "", "todo", item},
+		{"both, as they are named", "", "todo github", item + own},
+		{"github when none is named", "", "", own},
+		{"several repositories, as they are listed", block + `github = ["octocat/api", "octocat/shop"]`, "github", api + shop},
+		{"another to-do file", block + `todo = "../plan/PLAN.md"`, "todo", elsewhere},
+		{"none named, and a to-do file in the settings", block + `todo = "../plan/PLAN.md"`, "", elsewhere},
+		{"none named, and both in the settings", block + "github = [\"octocat/shop\"]\ntodo = \"TODO.md\"", "", shop + item},
+		{"one named, and both in the settings", block + "github = [\"octocat/shop\"]\ntodo = \"TODO.md\"", "github", shop},
+		{"an author", block + `author = "octocat"`, "", strings.Replace(own, "hello", "hello, by octocat", 1)},
+		{"another project's settings", "version = 1\n[project.\"~/work/shop-api\"]\ntodo = \"no.md\"", "", own},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home := setUp(t, test.settings)
+			write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
+			if err := os.Mkdir(filepath.Join(home, "work", "plan"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(home, "work", "plan", "PLAN.md"), "- [ ] Paint the door\n", 0o644)
+			var out, problem bytes.Buffer
+			code := Run(append([]string{"issues"}, strings.Fields(test.args)...), &out, &problem)
+			if code != 0 || out.String() != test.want || problem.Len() > 0 {
+				t.Errorf("exit %d\n%s%s\nwant\n%s", code, out.String(), problem.String(), test.want)
+			}
+		})
+	}
+}
+
+// Saga keeps the issues it had when the hook fails, so a tracker that can't be read prints none.
+func TestIssuesRefuses(t *testing.T) {
+	block := "version = 1\n[project.\"~/work/shop\"]\n"
+	for _, test := range []struct{ name, settings, args, want string }{
+		{"a source it doesn't know", "", "issues gitlab", "gitlab"},
+		{"a source twice", "", "issues github github", "twice"},
+		{"no to-do file", "", "issues github todo", "TODO.md"},
+		{"a repository gh can't read", block + `github = ["octocat/shop", "octocat/gone"]`, "issues", "octocat/gone: GraphQL: Could not resolve"},
+		{"broken settings", "version = 3", "issues", "interlude.toml"},
+		{"a command it doesn't know", "", "watch", "watch"},
+		{"no command", "", "", "command"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setUp(t, test.settings)
+			var out, problem bytes.Buffer
+			code := Run(strings.Fields(test.args), &out, &problem)
+			lines := strings.Split(strings.TrimSpace(problem.String()), "\n")
+			if code != 2 || out.Len() > 0 || len(lines) != 2 || !strings.HasPrefix(lines[0], "interlude: ") || !strings.Contains(lines[0], test.want) || !strings.HasPrefix(lines[1], "next: ") {
+				t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
+			}
+		})
+	}
+}
+
+func TestIssuesWithoutGh(t *testing.T) {
+	setUp(t, "")
+	t.Setenv("PATH", t.TempDir())
+	var problem bytes.Buffer
+	if code := Run([]string{"issues"}, io.Discard, &problem); code != 2 || !strings.Contains(problem.String(), "cli.github.com") {
+		t.Errorf("exit %d, said %q", code, problem.String())
+	}
+}
+
+// TestSaga has saga itself run the hook. Without saga it is skipped, except where SAGA_NEEDED is set, as in CI on Linux.
+func TestSaga(t *testing.T) {
+	saga, err := exec.LookPath("saga")
+	if err != nil && os.Getenv("SAGA_NEEDED") == "" {
+		t.Skip("saga is not installed")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := run(t, "go", "env", "GOCACHE")
+	built := filepath.Join(t.TempDir(), "interlude")
+	run(t, "go", "build", "-C", source, "-o", built, ".")
+	home := setUp(t, "version = 1\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\", \"octocat/api\"]\ntodo = \"TODO.md\"\n")
+	t.Setenv("GOCACHE", strings.TrimSpace(cache))
+	// A saga whose check runs these tests names its own state, and this one is a saga apart, in a home and a folder of its own.
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	for _, name := range []string{"SAGA_CHECK", "SAGA_STATE"} {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
+	for _, folder := range []string{"sagas", filepath.Join(home, "config", "saga")} {
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join("sagas", "shop.toml"), "version = 1\nname = \"Shop\"\n\n[[step]]\nprompt = \"Open the shop\"\ncheck = { gate = \"command_succeed\", run = \"false\" }\n", 0o644)
+	write(t, filepath.Join(home, "config", "saga", "config.toml"), fmt.Sprintf("[saga.hooks]\nissues = \"'%s' issues\"\n", built), 0o644)
+	run(t, saga, "start", "shop")
+	if got, want := run(t, saga, "issues"), shop+api+item; got != want {
+		t.Errorf("saga prints\n%s\nwant\n%s", got, want)
+	}
+}
+
+func run(t *testing.T, name string, args ...string) string {
+	t.Helper()
+	var problem bytes.Buffer
+	command := exec.Command(name, args...)
+	command.Stderr = &problem
+	out, err := command.Output()
+	if err != nil {
+		t.Fatalf("%s %s: %v\n%s%s", name, strings.Join(args, " "), err, out, problem.String())
+	}
+	return string(out)
+}
+
+// The settings name a folder as a person knows it, and saga may start the hook in what a link leads to.
+func TestIssuesThroughALink(t *testing.T) {
+	home := setUp(t, "version = 1\n[project.\"~/shop\"]\ntodo = \"PLAN.md\"\n")
+	write(t, "PLAN.md", "- [ ] Paint the door\n", 0o644)
+	if err := os.Symlink(filepath.Join(home, "work", "shop"), filepath.Join(home, "shop")); err != nil {
+		t.Skip("this system makes no link: ", err)
+	}
+	var out, problem bytes.Buffer
+	if code := Run([]string{"issues"}, &out, &problem); code != 0 || !strings.Contains(out.String(), "Paint the door") {
+		t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
+	}
+}

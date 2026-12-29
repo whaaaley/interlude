@@ -1,0 +1,29 @@
+version = 4
+gitignore = true
+ignore = [".git/**", ".saga/**", "PLAN.md", "TODO.md"]
+uses = [".canon-shared/go.toml", ".canon-shared/edge-go.toml", ".canon-shared/hot-go.toml", ".canon-shared/endings.toml", ".canon-shared/shell.toml", ".canon-shared/workflow.toml", ".canon-shared/docs.toml", ".canon-shared/docs-lengths.toml", ".canon-shared/readme.toml"]
+
+[keys]
+
+[[rule]]
+title = "The command alone prints and picks exit codes"
+paths = ["**/*.go", "!main.go", "!src/cli/**", "!**/*_test.go"]
+claims = [
+  { op = "not contains", value = "os.Stderr" },
+  { op = "not contains", value = "os.Exit" },
+  { op = "not contains", value = "fmt.Print" },
+]
+why = """
+Every other package returns what it found, and src/cli alone turns it into a reason line, a next: line and an exit code, so every refusal reads the same.
+"""
+
+[[rule]]
+title = "Every source is written out by name"
+paths = ["src/cli/cli.go"]
+claims = [
+  { op = "contains", value = 'case "github":', each = true },
+  { op = "contains", value = 'case "todo":', each = true },
+]
+why = """
+A person finds each source by its name in the one switch that starts it. There are no plugins, no patterns for names, and no table that a source adds itself to.
+"""
