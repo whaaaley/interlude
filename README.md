@@ -35,9 +35,10 @@ For GitHub's issues, install [gh](https://cli.github.com) too, GitHub's own comm
 
 ### First run
 
-In a folder with a `TODO.md`, or a new one:
+In a new folder:
 
 ```sh
+mkdir garden && cd garden
 echo '- [ ] Water the plants' > TODO.md
 interlude issues todo
 # {"id":"TODO:1","title":"Water the plants","status":"open","link":"TODO.md"}

@@ -8,8 +8,9 @@ import (
 )
 
 var (
-	item  = regexp.MustCompile(`^\s*(?:[-*+]|\d{1,9}[.)])\s+\[ \]\s+(\S.*)`)
-	fence = regexp.MustCompile("^\\s*(```+|~~~+)(.*)")
+	item = regexp.MustCompile(`^\s*(?:[-*+]|\d{1,9}[.)])\s+\[ \]\s+(\S.*)`)
+	// A code block may begin behind the sign of a list item, but never ends there.
+	fence = regexp.MustCompile("^\\s*((?:(?:[-*+]|\\d{1,9}[.)])\\s+)*)(```+|~~~+)(.*)")
 )
 
 // FromTodo lists the open items of a Markdown file.
@@ -27,8 +28,8 @@ func Todo(path, text string) []Issue {
 	var list []Issue
 	block := ""
 	for at, line := range strings.Split(text, "\n") {
-		if found := fence.FindStringSubmatch(line); found != nil {
-			block = after(block, found[1], strings.TrimSpace(found[2]))
+		if found := fence.FindStringSubmatch(line); found != nil && (block == "" || found[1] == "") {
+			block = after(block, found[2], strings.TrimSpace(found[3]))
 			continue
 		}
 		if found := item.FindStringSubmatch(line); found != nil && block == "" {

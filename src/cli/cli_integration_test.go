@@ -220,3 +220,17 @@ func TestIssuesThroughALink(t *testing.T) {
 		t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
 	}
 }
+
+// Two names of one folder must not leave it to chance which one counts.
+func TestIssuesRefusesTwoNamesOfOneFolder(t *testing.T) {
+	home := setUp(t, "version = 1\n[project.\"~/shop\"]\ntodo = \"PLAN.md\"\n[project.\"~/work/shop\"]\ntodo = \"TODO.md\"\n")
+	write(t, "PLAN.md", "- [ ] Paint the door\n", 0o644)
+	write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
+	if err := os.Symlink(filepath.Join(home, "work", "shop"), filepath.Join(home, "shop")); err != nil {
+		t.Skip("this system makes no link: ", err)
+	}
+	var out, problem bytes.Buffer
+	if code := Run([]string{"issues"}, &out, &problem); code != 2 || out.Len() > 0 || !strings.Contains(problem.String(), "are one folder") {
+		t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
+	}
+}

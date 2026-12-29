@@ -43,13 +43,23 @@ func Here() (Project, error) {
 	if err != nil {
 		return Project{}, fmt.Errorf("%s: %w", path, err)
 	}
-	for folder, project := range projects {
+	var names []string
+	for _, folder := range slices.Sorted(maps.Keys(projects)) {
 		here, err := isHere(folder)
-		if err != nil || here {
-			return project, err
+		if err != nil {
+			return Project{}, err
+		}
+		if here {
+			names = append(names, folder)
 		}
 	}
-	return Project{}, nil
+	if len(names) > 1 {
+		return Project{}, fmt.Errorf("%s: %q and %q are one folder", path, names[0], names[1])
+	}
+	if len(names) == 0 {
+		return Project{}, nil
+	}
+	return projects[names[0]], nil
 }
 
 // Read gives what the file says about each project, by its folder. A folder that begins with ~ lies below home.

@@ -85,3 +85,11 @@ func TestGitHubWithoutATitle(t *testing.T) {
 		t.Errorf("got %q %v\nwant %q", got, err, want)
 	}
 }
+
+func TestTodoPassesOverCodeInAList(t *testing.T) {
+	text := "- ```md\n  - [ ] Inside\n  - ```\n  - [ ] Still inside\n  ```\n1. - ~~~\n     - [ ] Inside\n     ~~~\n- [ ] Last\n"
+	want := []Issue{{"TODO:9", "Last", "open", nil, "TODO.md"}}
+	if got := Todo("TODO.md", text); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
