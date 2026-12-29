@@ -225,6 +225,8 @@ These were left out on purpose:
 
 **`gh can't read octocat/shop`.** The words after it are gh's own. Most often the account gh is signed in with can't see the repository: `gh auth status` names it.
 
+**`interlude: not found`, in saga.** A program started from the desktop may not search the folder Go installs into. Write the whole path into saga's config, as `command -v interlude` prints it.
+
 **The settings seem to do nothing.** The folder has to be the project's own, exactly, not one above or below it. `interlude issues` in that folder shows what saga gets.
 
 **A to-do item is missing.** Only open items count, a list sign, `[ ]` and a text. Those in a code block or a comment don't.
