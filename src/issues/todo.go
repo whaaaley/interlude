@@ -3,51 +3,52 @@ package issues
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"strings"
-)
+	"unicode"
 
-var (
-	item = regexp.MustCompile(`^\s*(?:[-*+]|\d{1,9}[.)])\s+\[ \]\s+(\S.*)`)
-	// A code block may begin behind the sign of a list item, but never ends there.
-	fence = regexp.MustCompile("^\\s*((?:(?:[-*+]|\\d{1,9}[.)])\\s+)*)(```+|~~~+)(.*)")
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 // FromTodo lists the open items of a Markdown file.
 func FromTodo(path string) ([]Issue, error) {
-	text, err := read(path)
+	written, err := read(path)
 	if err != nil {
 		return nil, fmt.Errorf("can't read %s: %w", path, err)
 	}
-	return Todo(path, text), nil
+	return Todo(path, written), nil
 }
 
-// Todo finds the open items in the text of a Markdown file, and passes over its code blocks.
-func Todo(path, text string) []Issue {
+// Todo finds the open items in the text of a Markdown file, which are the list items that begin with [ ].
+func Todo(path, written string) []Issue {
 	file := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	source := []byte(written)
 	var list []Issue
-	block := ""
-	for at, line := range strings.Split(text, "\n") {
-		if found := fence.FindStringSubmatch(line); found != nil && (block == "" || found[1] == "") {
-			block = after(block, found[2], strings.TrimSpace(found[3]))
-			continue
+	var look func(ast.Node)
+	look = func(node ast.Node) {
+		if title, at, found := task(node, source); found {
+			line := 1 + strings.Count(written[:at], "\n")
+			list = append(list, open(fmt.Sprintf("%s:%d", file, line), title, nil, path))
 		}
-		if found := item.FindStringSubmatch(line); found != nil && block == "" {
-			list = append(list, open(fmt.Sprintf("%s:%d", file, at+1), found[1], nil, path))
+		for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+			look(child)
 		}
 	}
+	look(goldmark.New().Parser().Parse(text.NewReader(source)))
 	return list
 }
 
-// after gives the fence of the code block that is open after a line of marks and the words behind them, or "" for none.
-func after(block, marks, words string) string {
-	switch {
-	case block == "" && marks[0] == '`' && strings.Contains(words, "`"):
-		return "" // code within a line, such as ```a```
-	case block == "":
-		return marks
-	case strings.HasPrefix(marks, block) && words == "":
-		return ""
+// task gives the first line of an open item behind its [ ], and where in the source it stands.
+func task(node ast.Node, source []byte) (title string, at int, found bool) {
+	words := node.FirstChild()
+	if node.Kind() != ast.KindListItem || words == nil || (words.Kind() != ast.KindTextBlock && words.Kind() != ast.KindParagraph) {
+		return "", 0, false
 	}
-	return block
+	line := words.Lines().At(0)
+	title, found = strings.CutPrefix(string(line.Value(source)), "[ ]")
+	if !found || strings.TrimSpace(title) == "" || !unicode.IsSpace(rune(title[0])) {
+		return "", 0, false
+	}
+	return title, line.Start, true
 }

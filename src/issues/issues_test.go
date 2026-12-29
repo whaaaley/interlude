@@ -93,3 +93,15 @@ func TestTodoPassesOverCodeInAList(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestTodoGoesOnAfterAnItemsCode(t *testing.T) {
+	text := "- ```md\n  example\n- [ ] Real\n- Steps\n\n  ```\n  - [ ] Inside\n- [ ] Next\n\n> - [ ] Quoted\n\n<!--\n- [ ] Hidden\n-->\n"
+	want := []Issue{
+		{"TODO:3", "Real", "open", nil, "TODO.md"},
+		{"TODO:8", "Next", "open", nil, "TODO.md"},
+		{"TODO:10", "Quoted", "open", nil, "TODO.md"},
+	}
+	if got := Todo("TODO.md", text); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

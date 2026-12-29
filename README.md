@@ -38,8 +38,7 @@ For GitHub's issues, install [gh](https://cli.github.com) too, GitHub's own comm
 In a new folder:
 
 ```sh
-mkdir garden && cd garden
-echo '- [ ] Water the plants' > TODO.md
+mkdir garden && cd garden && echo '- [ ] Water the plants' > TODO.md
 interlude issues todo
 # {"id":"TODO:1","title":"Water the plants","status":"open","link":"TODO.md"}
 ```
@@ -212,7 +211,7 @@ Each push to `main` runs `.github/workflows/release.yaml`, which releases interl
 
 ## Code style
 
-Interlude is written in Go with one dependency, `github.com/pelletier/go-toml/v2`, which decodes `interlude.toml`.
+Interlude is written in Go with two dependencies: `github.com/pelletier/go-toml/v2` decodes `interlude.toml`, and `github.com/yuin/goldmark` reads the to-do file as Markdown.
 Files that end in `_edge.go` reach outside the program, and no other does. `gofmt` formats the code and `go vet` checks it.
 
 ## Unsupported
@@ -228,7 +227,7 @@ These were left out on purpose:
 
 **The settings seem to do nothing.** The folder has to be the project's own, exactly, not one above or below it. `interlude issues` in that folder shows what saga gets.
 
-**A to-do item is missing.** Only open items count, a list sign, `[ ]` and a text. Those in a code block don't.
+**A to-do item is missing.** Only open items count, a list sign, `[ ]` and a text. Those in a code block or a comment don't.
 
 ## License
 

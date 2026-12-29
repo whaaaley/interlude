@@ -31,7 +31,7 @@ It reads one Markdown file, `TODO.md` unless the settings name another. A line c
 2. `[ ]`
 3. a text
 
-Lines in a code block between ` ``` ` or `~~~` don't count. The `id` is the file's name and the line's number, as `TODO:12`.
+An item in a code block or a comment doesn't count. The `id` is the file's name and the line's number, as `TODO:12`.
 
 ## Settings
 
