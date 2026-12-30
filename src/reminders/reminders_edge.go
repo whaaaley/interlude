@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -85,7 +86,7 @@ func give(path, text string) error {
 }
 
 func wait(session string) (string, error) {
-	parent := os.Getppid()
+	runs := watch()
 	path, err := socket(session)
 	if err != nil {
 		return "", err
@@ -106,11 +107,11 @@ func wait(session string) (string, error) {
 			return "", err
 		}
 		if sender != nil {
-			if text, err := take(sender, parent); err == nil {
+			if text, err := take(sender, runs); err == nil {
 				return text, nil
 			}
 		}
-		if !runs(parent) || !holds(path, own) {
+		if !runs() || !holds(path, own) {
 			return "", nil
 		}
 	}
@@ -123,7 +124,7 @@ func holds(path string, own fs.FileInfo) bool {
 }
 
 // take reads what one sender says, and answers only while the session is there to wake.
-func take(sender *net.UnixConn, parent int) (string, error) {
+func take(sender *net.UnixConn, runs func() bool) (string, error) {
 	defer sender.Close()
 	if err := sender.SetDeadline(time.Now().Add(answers)); err != nil {
 		return "", err
@@ -132,7 +133,7 @@ func take(sender *net.UnixConn, parent int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !runs(parent) {
+	if !runs() {
 		return "", ErrNobody
 	}
 	_, err = io.WriteString(sender, taken)
@@ -168,11 +169,18 @@ func move(mine, path string) error {
 	return err
 }
 
-// runs says whether the parent of the start is still there. Its child gets another one on Unix, and keeps the number on Windows.
-func runs(parent int) bool {
+// watch gives the check whether the agent that started this program still runs.
+// On Unix the program gets another parent once that one ends. On Windows it keeps the number, and the end can be waited for.
+func watch() func() bool {
+	parent := os.Getppid()
+	var gone atomic.Bool
 	process, err := os.FindProcess(parent)
 	if err != nil {
-		return false
+		return func() bool { return false }
 	}
-	return os.Getppid() == parent && process.Release() == nil
+	go func() {
+		_, err := process.Wait()
+		gone.Store(err == nil)
+	}()
+	return func() bool { return !gone.Load() && os.Getppid() == parent }
 }

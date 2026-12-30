@@ -214,17 +214,18 @@ func TestListenersThatStartTogetherLeaveOneThatIsReached(t *testing.T) {
 			t.Fatalf("round %d: %v", round, sent)
 		}
 		got, left := "", 2
-		for end := time.Now().Add(5 * time.Second); left > 0; {
+		// Windows lets a sender that stands behind another one wait until its time is over.
+		for end := time.Now().Add(3 * answers); left > 0; {
 			select {
 			case text := <-ended:
 				got += text
 				left--
 			case <-time.After(5 * time.Millisecond):
 				// The other one goes home, as when the next hook starts.
-				_ = send(session, "")
+				sent = send(session, "")
 			}
 			if time.Now().After(end) {
-				t.Fatalf("round %d: a listener waits where nothing reaches it", round)
+				t.Fatalf("round %d: a listener waits where nothing reaches it: %v", round, sent)
 			}
 		}
 		if got != "go on" {
