@@ -135,7 +135,7 @@ Each issue then carries its repository's name, as in `shop-api#12`, which is its
 A run takes as long as GitHub's answer, since interlude itself only starts gh and turns its answer around.
 It asks about several repositories at the same time, so ten take about as long as the slowest one.
 
-<img src="results-size.svg" width="100%" alt="Lines of code of interlude">
+<img src="assets/results-size.svg" width="100%" alt="Lines of code of interlude">
 
 The chart counts the Go code, with tests but without blanks, comments or generated code.
 `scripts/loc.sh` draws it again from the tracked files.
@@ -181,7 +181,8 @@ CLAUDE.md           links to this README, for Claude Code
 .parity/            which files interlude keeps in step with its sibling projects
 countersign.toml    the checks and hooks only the maintainer may approve changes to
 .gitattributes      checks every text file out with LF line endings, on every platform
-results-size.svg    the lines-of-code chart above
+assets/
+  results-size.svg  the lines-of-code chart above
 scripts/
   check             runs the lint, test and rule checks
   loc.sh            draws results-size.svg
@@ -199,7 +200,7 @@ scripts/check decisions  # canon's rules in .canon/
 scripts/check github     # the page on GitHub, with gh
 ```
 
-When `lint` names `results-size.svg`, the chart shows another line count than the files have: `scripts/loc.sh` draws it again.
+When `lint` names `assets/results-size.svg`, the chart shows another line count than the files have: `scripts/loc.sh` draws it again.
 The tests ask GitHub nothing, since a stand-in answers for gh.
 One has saga run the hook. It is skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
 [Canon](https://github.com/whaaaley/canon) is a separate tool, and has to be installed.
