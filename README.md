@@ -9,14 +9,16 @@
 **Ready-made hooks for saga.**
 
 [Saga](https://github.com/whaaaley/saga) walks a coding agent through its work, one checked step at a time, and its window shows your open issues beside it.
-Saga knows no issue tracker: it runs a command of yours, a hook, and shows what that prints.
+Saga knows no issue tracker: it runs a command of yours, a hook, and shows its lines.
 
 Interlude is that command. It lists the open issues of GitHub, and the open items of a to-do file, in the form saga reads.
+It also wakes the agent's session when saga says that nothing has moved for an hour.
 One line in saga's config takes the place of a script:
 
 ```toml
 [saga.hooks]
 issues = "interlude issues"
+remind = "interlude remind"
 ```
 
 ## Quick start
@@ -70,6 +72,8 @@ NAME
 
 SYNOPSIS
     interlude issues [github] [todo]
+    interlude remind
+    interlude remind listen
     interlude --version
     interlude help
 
@@ -78,6 +82,14 @@ DESCRIPTION
     folder, one JSON object a line, as saga's hooks.issues asks.
     The sources are listed in the order they are named. With none
     named, those the settings give the project count, or else github.
+
+    remind gives the reminder on standard input to the session named
+    in SAGA_SESSION, as saga's hooks.remind asks. It says nothing of
+    its own: the words are those of saga's prompts.toml.
+
+    remind listen waits for that reminder, as a Stop hook of Claude
+    Code with asyncRewake, and wakes the session with it. A session
+    has one listener: a newer one sends the older one home.
 
 SOURCES
     github
@@ -97,15 +109,22 @@ OPTIONS
         Print this page.
 
 EXIT STATUS
-    0    every source was read, and its issues are printed
-    2    a source or the settings could not be read, for the reason
-         on stderr, and no issue is printed
+    0    every issue is printed, or the reminder is delivered, or the
+         listener isn't needed any more
+    1    remind listen could not listen, for the reason on stderr
+    2    a source or the settings could not be read, or no session
+         took the reminder, for the reason on stderr. From remind
+         listen it is the reminder, which wakes the session
 
 FILES
     ~/.config/interlude/interlude.toml
         Optional: version = 1, and a [project."<folder>"] with github,
         author and todo for each project that lists its work elsewhere.
         $XDG_CONFIG_HOME takes the place of ~/.config.
+
+    interlude/<session> in the system's folder for caches
+        The socket a listener waits on, such as ~/.cache/interlude/
+        on Linux. Only your own account can open it.
 ```
 
 ## What it does
@@ -126,14 +145,17 @@ todo = "../shop/TODO.md"
 Each issue then carries its repository's name, as in `shop-api#12`, which is its first label too.
 `author` leaves out the issues other people opened, which matters where an agent acts on what an issue says.
 
-**All or nothing.** When one source can't be read, interlude says why, prints no issue and exits 2, and saga keeps the issues it had.
+**A reminder that wakes the agent.** Saga runs `hooks.remind` for a saga that stands still, and interlude hands its text to the Claude Code session that owns the saga.
+Idle, the session wakes up. At work, it reads the text after the command under way. [Start here](docs/start.md#4-wake-an-agent-that-stopped) shows the two lines it takes.
+
+**All or nothing.** When one source can't be read, interlude says why, prints no issue and exits 2. Saga then goes on showing the issues it had before.
 
 [The reference](docs/reference.md) lists each setting and each refusal.
 
 ## Performance
 
-A run takes as long as GitHub's answer, since interlude itself only starts gh and turns its answer around.
-It asks about several repositories at the same time, so ten take about as long as the slowest one.
+`interlude issues` takes as long as GitHub's answer, since interlude itself only starts gh and turns its answer around.
+It asks about several repositories at the same time, so ten take as long as the slowest.
 
 <img src="assets/results-size.svg" width="100%" alt="Lines of code of interlude">
 
@@ -168,6 +190,7 @@ main.go             entry point
 src/
   cli/              the command, its usage page and its exit codes
   issues/           what gh and a to-do file say, as the lines saga reads
+  reminders/        the socket a reminder goes through, from saga to a session
   settings/         interlude.toml
 docs/
   start.md          a first list, then GitHub and several repositories
@@ -203,7 +226,7 @@ scripts/check github     # the page on GitHub, with gh
 When `lint` names `assets/results-size.svg`, the chart shows another line count than the files have: `scripts/loc.sh` draws it again.
 [Dogtag](https://whaaaley.github.io/dogtag/) holds each name to Conventional Files, and `names.yaml` runs it on every push: `go run github.com/whaaaley/dogtag@v0.5.0`.
 The tests ask GitHub nothing, since a stand-in answers for gh.
-One has saga run the hook. It is skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
+Two have saga run a hook. They are skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
 [Canon](https://github.com/whaaaley/canon) is a separate tool, and has to be installed.
 A GitHub page passes with a description of 115 to 140 characters, a website, at least five topics with `go` among them, and the three badges at the top of the README.
 
@@ -220,18 +243,69 @@ Files that end in `_edge.go` reach outside the program, and no other does. `gofm
 
 These were left out on purpose:
 
-- **Plugins and patterns.** Each source is written out by name. A tracker that is missing here stays a command of your own.
+- **Plugins and patterns.** Each source is written out by name.
 - **Changing an issue.** Interlude only reads.
 
 ## Common issues
 
-**`gh can't read octocat/shop`.** The words after it are gh's own. Most often the account gh is signed in with can't see the repository: `gh auth status` names it.
+### A repository can't be read
 
-**`interlude: not found`, in saga.** A program started from the desktop may not search the folder Go installs into. Write the whole path into saga's config, as `command -v interlude` prints it.
+```
+interlude: gh can't read octocat/shop: GraphQL: Could not resolve to a Repository
+```
 
-**The settings seem to do nothing.** The folder has to be the project's own, exactly, not one above or below it. `interlude issues` in that folder shows what saga gets.
+**Why:** The account gh is signed in with can't see that repository, or its name is misspelled in the settings.
 
-**A to-do item is missing.** Only open items count, a list sign, `[ ]` and a text. Those in a code block or a comment don't.
+**Fix:** See which account it is, and sign in with the right one:
+
+```sh
+gh auth status
+gh auth login
+```
+
+### Saga doesn't find interlude
+
+```
+interlude: not found
+```
+
+**Why:** A program started from the desktop may not search the folder that Go installs into.
+
+**Fix:** Write the whole path into saga's config, as this prints it:
+
+```sh
+command -v interlude
+```
+
+### The settings do nothing
+
+**Why:** The folder in the settings is one above or below the project's own.
+
+**Fix:** Name the exact folder, then see there what saga gets:
+
+```sh
+interlude issues
+```
+
+### A to-do item is missing
+
+**Why:** Only open items count, and none in a code block or a comment.
+
+**Fix:** Write it with a list sign, `[ ]` and a text:
+
+```md
+- [ ] Water the plants
+```
+
+### A reminder reaches nobody
+
+```
+interlude: session 4f0c-a1 isn't listening
+```
+
+**Why:** The session is closed, or has ended no turn since the Stop hook was set.
+
+**Fix:** Open the session again, and check that its settings hold the hook from [Start here](docs/start.md#4-wake-an-agent-that-stopped).
 
 ## License
 

@@ -1,6 +1,6 @@
 # Start here
 
-Interlude lists your open work for saga, so saga's window shows it beside the steps.
+Interlude lists your open work for saga, so saga's window shows it beside the steps, and wakes an agent that stopped.
 
 ## 1. See your list
 
@@ -48,6 +48,29 @@ todo = "plan/TODO.md"
 ```
 
 The same line in saga's config now lists two repositories in the first project, and a file in the second.
+
+## 4. Wake an agent that stopped
+
+Saga says when a saga hasn't moved for an hour. Give that to interlude, in `~/.config/saga/config.toml`:
+
+```toml
+[saga.hooks]
+remind = "interlude remind"
+```
+
+Claude Code has to listen for it. Write this into `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [{
+      "hooks": [{ "type": "command", "asyncRewake": true, "timeout": 604800, "command": "exec interlude remind listen" }]
+    }]
+  }
+}
+```
+
+After its next turn, the session waits for reminders without using a token. The `exec` lets the listener see when the session closes. What the reminder says stands in saga's own `prompts.toml`.
 
 ## What next
 

@@ -42,7 +42,17 @@ func actAsGh(args []string) int {
 // setUp makes a project below a home of its own, with gh on the PATH, and moves there.
 func setUp(t *testing.T, settings string) string {
 	t.Helper()
-	home, err := filepath.EvalSymlinks(t.TempDir())
+	// The name is short, since a socket's path holds 104 bytes on macOS, where the folder for temporary files takes 49.
+	made, err := os.MkdirTemp("", "i")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(made); err != nil {
+			t.Error(err)
+		}
+	})
+	home, err := filepath.EvalSymlinks(made)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +82,8 @@ func setUp(t *testing.T, settings string) string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv("LocalAppData", filepath.Join(home, "cache"))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Chdir(project)
 	return home
@@ -115,7 +127,7 @@ func TestIssues(t *testing.T) {
 			}
 			write(t, filepath.Join(home, "work", "plan", "PLAN.md"), "- [ ] Paint the door\n", 0o644)
 			var out, problem bytes.Buffer
-			code := Run(append([]string{"issues"}, strings.Fields(test.args)...), &out, &problem)
+			code := Run(append([]string{"issues"}, strings.Fields(test.args)...), noInput, &out, &problem)
 			if code != 0 || out.String() != test.want || problem.Len() > 0 {
 				t.Errorf("exit %d\n%s%s\nwant\n%s", code, out.String(), problem.String(), test.want)
 			}
@@ -138,7 +150,7 @@ func TestIssuesRefuses(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			setUp(t, test.settings)
 			var out, problem bytes.Buffer
-			code := Run(strings.Fields(test.args), &out, &problem)
+			code := Run(strings.Fields(test.args), noInput, &out, &problem)
 			lines := strings.Split(strings.TrimSpace(problem.String()), "\n")
 			if code != 2 || out.Len() > 0 || len(lines) != 2 || !strings.HasPrefix(lines[0], "interlude: ") || !strings.Contains(lines[0], test.want) || !strings.HasPrefix(lines[1], "next: ") {
 				t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
@@ -151,13 +163,26 @@ func TestIssuesWithoutGh(t *testing.T) {
 	setUp(t, "")
 	t.Setenv("PATH", t.TempDir())
 	var problem bytes.Buffer
-	if code := Run([]string{"issues"}, io.Discard, &problem); code != 2 || !strings.Contains(problem.String(), "cli.github.com") {
+	if code := Run([]string{"issues"}, noInput, io.Discard, &problem); code != 2 || !strings.Contains(problem.String(), "cli.github.com") {
 		t.Errorf("exit %d, said %q", code, problem.String())
 	}
 }
 
-// TestSaga has saga itself run the hook. Without saga it is skipped, except where SAGA_NEEDED is set, as in CI on Linux.
+// TestSaga has saga itself run the hook.
 func TestSaga(t *testing.T) {
+	saga, home := withSaga(t, "issues")
+	write(t, filepath.Join(home, "config", "interlude", "interlude.toml"), "version = 1\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\", \"octocat/api\"]\ntodo = \"TODO.md\"\n", 0o644)
+	write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
+	run(t, saga, "start", "shop")
+	if got, want := run(t, saga, "issues"), shop+api+item; got != want {
+		t.Errorf("saga prints\n%s\nwant\n%s", got, want)
+	}
+}
+
+// withSaga gives saga, and a project's home whose saga shop runs this interlude for one hook.
+// Without saga the test is skipped, except where SAGA_NEEDED is set, as in CI on Linux.
+func withSaga(t *testing.T, hook string) (saga, home string) {
+	t.Helper()
 	saga, err := exec.LookPath("saga")
 	if err != nil && os.Getenv("SAGA_NEEDED") == "" {
 		t.Skip("saga is not installed")
@@ -172,7 +197,7 @@ func TestSaga(t *testing.T) {
 	cache := run(t, "go", "env", "GOCACHE")
 	built := filepath.Join(t.TempDir(), "interlude")
 	run(t, "go", "build", "-C", source, "-o", built, ".")
-	home := setUp(t, "version = 1\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\", \"octocat/api\"]\ntodo = \"TODO.md\"\n")
+	home = setUp(t, "")
 	t.Setenv("GOCACHE", strings.TrimSpace(cache))
 	// A saga whose check runs these tests names its own state, and this one is a saga apart, in a home and a folder of its own.
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
@@ -182,21 +207,18 @@ func TestSaga(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
 	for _, folder := range []string{"sagas", filepath.Join(home, "config", "saga")} {
 		if err := os.MkdirAll(folder, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write(t, filepath.Join("sagas", "shop.toml"), "version = 1\nname = \"Shop\"\n\n[[step]]\nprompt = \"Open the shop\"\ncheck = { gate = \"command_succeed\", run = \"false\" }\n", 0o644)
-	write(t, filepath.Join(home, "config", "saga", "config.toml"), fmt.Sprintf("[saga.hooks]\nissues = \"'%s' issues\"\n", built), 0o644)
-	run(t, saga, "start", "shop")
-	if got, want := run(t, saga, "issues"), shop+api+item; got != want {
-		t.Errorf("saga prints\n%s\nwant\n%s", got, want)
-	}
+	write(t, filepath.Join(home, "config", "saga", "config.toml"), fmt.Sprintf("[saga.hooks]\n%s = \"'%s' %s\"\n", hook, built, hook), 0o644)
+	return saga, home
 }
 
-func run(t *testing.T, name string, args ...string) string {
+func run(
+	t *testing.T, name string, args ...string) string {
 	t.Helper()
 	var problem bytes.Buffer
 	command := exec.Command(name, args...)
@@ -216,7 +238,7 @@ func TestIssuesThroughALink(t *testing.T) {
 		t.Skip("this system makes no link: ", err)
 	}
 	var out, problem bytes.Buffer
-	if code := Run([]string{"issues"}, &out, &problem); code != 0 || !strings.Contains(out.String(), "Paint the door") {
+	if code := Run([]string{"issues"}, noInput, &out, &problem); code != 0 || !strings.Contains(out.String(), "Paint the door") {
 		t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
 	}
 }
@@ -230,7 +252,7 @@ func TestIssuesRefusesTwoNamesOfOneFolder(t *testing.T) {
 		t.Skip("this system makes no link: ", err)
 	}
 	var out, problem bytes.Buffer
-	if code := Run([]string{"issues"}, &out, &problem); code != 2 || out.Len() > 0 || !strings.Contains(problem.String(), "are one folder") {
+	if code := Run([]string{"issues"}, noInput, &out, &problem); code != 2 || out.Len() > 0 || !strings.Contains(problem.String(), "are one folder") {
 		t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
 	}
 }

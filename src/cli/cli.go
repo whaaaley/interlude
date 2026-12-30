@@ -15,6 +15,8 @@ const page = `NAME
 
 SYNOPSIS
     interlude issues [github] [todo]
+    interlude remind
+    interlude remind listen
     interlude --version
     interlude help
 
@@ -23,6 +25,14 @@ DESCRIPTION
     folder, one JSON object a line, as saga's hooks.issues asks.
     The sources are listed in the order they are named. With none
     named, those the settings give the project count, or else github.
+
+    remind gives the reminder on standard input to the session named
+    in SAGA_SESSION, as saga's hooks.remind asks. It says nothing of
+    its own: the words are those of saga's prompts.toml.
+
+    remind listen waits for that reminder, as a Stop hook of Claude
+    Code with asyncRewake, and wakes the session with it. A session
+    has one listener: a newer one sends the older one home.
 
 SOURCES
     github
@@ -42,24 +52,38 @@ OPTIONS
         Print this page.
 
 EXIT STATUS
-    0    every source was read, and its issues are printed
-    2    a source or the settings could not be read, for the reason
-         on stderr, and no issue is printed
+    0    every issue is printed, or the reminder is delivered, or the
+         listener isn't needed any more
+    1    remind listen could not listen, for the reason on stderr
+    2    a source or the settings could not be read, or no session
+         took the reminder, for the reason on stderr. From remind
+         listen it is the reminder, which wakes the session
 
 FILES
     ~/.config/interlude/interlude.toml
         Optional: version = 1, and a [project."<folder>"] with github,
         author and todo for each project that lists its work elsewhere.
         $XDG_CONFIG_HOME takes the place of ~/.config.
+
+    interlude/<session> in the system's folder for caches
+        The socket a listener waits on, such as ~/.cache/interlude/
+        on Linux. Only your own account can open it.
 `
 
 // failure is a reason for no answer, and what to do about it.
 type failure struct{ reason, next string }
 
-func Run(args []string, stdout, stderr io.Writer) int {
-	text, problem := answer(args)
+func say(stderr io.Writer, problem *failure) {
+	fmt.Fprintf(stderr, "interlude: %s\nnext: %s\n", problem.reason, problem.next)
+}
+
+func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if slices.Equal(args, []string{"remind", "listen"}) {
+		return listen(stdin, stderr)
+	}
+	text, problem := answer(args, stdin)
 	if problem != nil {
-		fmt.Fprintf(stderr, "interlude: %s\nnext: %s\n", problem.reason, problem.next)
+		say(stderr, problem)
 		return 2
 	}
 	if _, err := io.WriteString(stdout, text); err != nil {
@@ -69,7 +93,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func answer(args []string) (string, *failure) {
+func answer(args []string, stdin io.Reader) (string, *failure) {
 	switch {
 	case len(args) == 0:
 		return "", &failure{"no command is given", "run interlude issues, or interlude help for all it does"}
@@ -79,6 +103,10 @@ func answer(args []string) (string, *failure) {
 		return "interlude " + version() + "\n", nil
 	case args[0] == "issues":
 		return list(args[1:])
+	case args[0] == "remind" && len(args) == 1:
+		return "", remind(stdin)
+	case args[0] == "remind":
+		return "", &failure{fmt.Sprintf("remind doesn't know %q", args[1]), "run interlude remind, or interlude remind listen"}
 	}
 	return "", &failure{fmt.Sprintf("%q is no command", args[0]), "run interlude issues, or interlude help for all it does"}
 }
