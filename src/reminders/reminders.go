@@ -12,6 +12,9 @@ import (
 // ErrNobody says that no listener waits for the session.
 var ErrNobody = errors.New("isn't listening")
 
+// ErrLong says that the folder for caches lies too deep for a socket.
+var ErrLong = errors.New("is too long for a socket, which takes 103 letters")
+
 // The session's id names its socket, so it holds nothing that leads to another folder.
 var plain = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 

@@ -1,10 +1,14 @@
 package reminders
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,6 +26,9 @@ func TestMain(m *testing.M) {
 		time.Sleep(300 * time.Millisecond)
 	case "listener":
 		looks = 50 * time.Millisecond
+		if long, err := time.ParseDuration(os.Getenv("LOOKS")); err == nil {
+			looks = long
+		}
 		text, err := Wait(`{"session_id":"4f0c-a1"}`)
 		fmt.Printf("ended with %q, %v", text, err)
 	default:
@@ -59,5 +66,113 @@ func TestAListenerEndsWithTheAgentThatStartedIt(t *testing.T) {
 	}
 	if err := agent.Wait(); err != nil {
 		t.Error(err)
+	}
+}
+
+// ownCache gives a test a cache folder of its own, short enough for a socket.
+func ownCache(t *testing.T) {
+	home, err := os.MkdirTemp("", "i")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(name, home)
+	}
+}
+
+// Between the agent's end and the listener's next look, a reminder has nobody to wake.
+func TestAListenerWhoseAgentIsGoneTakesNoReminder(t *testing.T) {
+	ownCache(t)
+	agent := exec.Command(os.Args[0])
+	agent.Env = append(os.Environ(), "ACTS_AS=agent", "LOOKS=1h")
+	out, err := agent.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agent.Process.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Send("4f0c-a1", "go on"); !errors.Is(err, ErrNobody) {
+		t.Errorf("a reminder for a closed session gave %v", err)
+	}
+	text, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(text) != `ended with "", <nil>` {
+		t.Errorf("the listener %s", text)
+	}
+}
+
+func TestAPathTooLongForASocketIsNamed(t *testing.T) {
+	ownCache(t)
+	long := filepath.Join(os.Getenv("HOME"), strings.Repeat("deep", 30))
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(name, long)
+	}
+	if err := Send("4f0c-a1", "go on"); !errors.Is(err, ErrLong) {
+		t.Errorf("Send gave %v", err)
+	}
+	if _, err := Wait(`{"session_id":"4f0c-a1"}`); !errors.Is(err, ErrLong) {
+		t.Errorf("Wait gave %v", err)
+	}
+}
+
+// Two hooks that both find a dead listener's socket leave one that is reached, and none that waits for nothing.
+func TestListenersThatStartTogetherLeaveOneThatIsReached(t *testing.T) {
+	ownCache(t)
+	before := looks
+	looks = 20 * time.Millisecond
+	t.Cleanup(func() { looks = before })
+	for round := range 100 {
+		session := fmt.Sprintf("s-%d", round)
+		path, err := socket(session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dead, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dead.SetUnlinkOnClose(false)
+		if err := dead.Close(); err != nil {
+			t.Fatal(err)
+		}
+		ended := make(chan string, 2)
+		for range 2 {
+			go func() {
+				text, err := wait(session)
+				if err != nil {
+					text = err.Error()
+				}
+				ended <- text
+			}()
+		}
+		sent := errors.New("not sent")
+		for end := time.Now().Add(5 * time.Second); sent != nil && time.Now().Before(end); {
+			time.Sleep(5 * time.Millisecond)
+			sent = send(session, "go on")
+		}
+		if sent != nil {
+			t.Fatalf("round %d: %v", round, sent)
+		}
+		got := ""
+		for range 2 {
+			select {
+			case text := <-ended:
+				got += text
+				// The other one goes home, as when the next hook starts.
+				_ = send(session, "")
+			case <-time.After(5 * time.Second):
+				t.Fatalf("round %d: a listener waits where nothing reaches it", round)
+			}
+		}
+		if got != "go on" {
+			t.Fatalf("round %d: the listeners ended with %q", round, got)
+		}
 	}
 }

@@ -40,7 +40,7 @@ An item in a code block or a comment doesn't count. The `id` is the file's name 
 | `interlude remind` | saga, as `hooks.remind` | the text on standard input, the session's id in `SAGA_SESSION` |
 | `interlude remind listen` | Claude Code, as a `Stop` hook with `asyncRewake` | the hook's JSON on standard input, for its `session_id` |
 
-The listener waits on a socket named after the session, in `interlude/` below the system's folder for caches. Only your own account can open that folder.
+The listener waits on a socket named after the session, in `interlude/` below the system's folder for caches. Only your own account can open that folder. The socket stays there when the listener ends, empty, and the next one takes its place.
 
 | The listener ends | It exits |
 | --- | --- |
@@ -76,6 +76,7 @@ Each prints a reason and a `next:` line on stderr, prints no issue, and exits 2.
 | `can't read TODO.md: …` | make the file, or name another in the settings |
 | `…/interlude.toml: …` | mend what the words after it name |
 | `session 4f0c-a1 isn't listening` | open the session, and set `interlude remind listen` as its Stop hook |
+| `…/interlude/4f0c-a1 is too long for a socket, …` | give your account a folder for caches with a shorter path |
 | `SAGA_SESSION is empty, so no session owns this saga` | start the saga from a session, so that one owns it |
 | `no reminder is on standard input` | let saga run it, as its `hooks.remind` |
 | `standard input holds no session_id` | let Claude Code run it, as a Stop hook |

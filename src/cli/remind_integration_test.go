@@ -147,6 +147,22 @@ func TestRemindRefuses(t *testing.T) {
 	}
 }
 
+// The next line names the folder, since opening the session again mends nothing there.
+func TestRemindNamesAFolderTooDeepForASocket(t *testing.T) {
+	setUp(t, "")
+	t.Setenv("SAGA_SESSION", "4f0c-a1")
+	deep := filepath.Join(t.TempDir(), strings.Repeat("deep", 30))
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(name, deep)
+	}
+	for args, code := range map[string]int{"remind": 2, "remind listen": 1} {
+		got := interlude(waiting, strings.Fields(args)...)
+		if got.code != code || !strings.Contains(got.problem, "is too long for a socket") || !strings.Contains(got.problem, "next: "+shorter) {
+			t.Errorf("%s: %+v", args, got)
+		}
+	}
+}
+
 // Saga itself runs the hook for a saga that hasn't moved for an hour.
 func TestSagaReminds(t *testing.T) {
 	saga, home := withSaga(t, "remind")
