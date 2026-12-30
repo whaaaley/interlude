@@ -12,11 +12,6 @@ why = "The comment names the project the tests belong to."
 verdict = "project"
 behavior = "none, the comment names this project"
 
-[[files.".github/workflows/check.yaml".3ca8428584c1]]
-why = "One of interlude's tests has saga itself run the hook, and motto's need no other program."
-verdict = "project"
-behavior = "the tests on Linux run with saga installed"
-
 [[files.".github/workflows/check.yaml".5e5f3c32890c]]
 why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
 verdict = "project"
@@ -26,6 +21,11 @@ behavior = "which released version of the tool checks or releases the project"
 why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
 verdict = "project"
 behavior = "which released version of the tool checks or releases the project"
+
+[[files.".github/workflows/check.yaml".c16db8e7ee9b]]
+why = "One of interlude's tests has saga itself run the hook, and motto's need no other program."
+verdict = "project"
+behavior = "the tests on Linux run with saga installed"
 [files.".github/workflows/release.yaml"]
 
 [[files.".github/workflows/release.yaml".48e7ce1c68a3]]

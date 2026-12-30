@@ -103,8 +103,8 @@ jobs:
       - name: Install saga
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         env:
-          VERSION: v0.33.0
-          SHA256: 3c1165a541d891fe26e1899319782ec1c219a2a23f2534a3896a00249720551f
+          VERSION: v0.36.2
+          SHA256: ed0d2ddd73b9d6e99eecb29534f906a7bbb6280d73c751239c6a9400c504a7f3
         run: |
           curl -fsSL -o "$RUNNER_TEMP/saga.tar.gz" "https://github.com/whaaaley/saga/releases/download/$VERSION/saga-linux-x86_64.tar.gz"
           echo "$SHA256  $RUNNER_TEMP/saga.tar.gz" | sha256sum --check

@@ -38,9 +38,9 @@ func TestMain(m *testing.M) {
 
 // A closed session sends its listener nothing, so the listener looks for itself.
 func TestAListenerEndsWithTheAgentThatStartedIt(t *testing.T) {
-	home := t.TempDir()
+	ownCache(t)
 	agent := exec.Command(os.Args[0])
-	agent.Env = append(os.Environ(), "ACTS_AS=agent", "HOME="+home, "XDG_CACHE_HOME="+home, "LocalAppData="+home)
+	agent.Env = append(os.Environ(), "ACTS_AS=agent")
 	out, err := agent.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +108,59 @@ func TestAListenerWhoseAgentIsGoneTakesNoReminder(t *testing.T) {
 	}
 }
 
+// The session can also close while its listener still reads.
+func TestAReminderThatOutlastsItsSessionIsNotTaken(t *testing.T) {
+	ownCache(t)
+	agent := exec.Command(os.Args[0])
+	agent.Env = append(os.Environ(), "ACTS_AS=agent", "LOOKS=1h")
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	path, err := socket("4f0c-a1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, err := net.Dial("unix", path)
+	for end := time.Now().Add(5 * time.Second); err != nil && time.Now().Before(end); sender, err = net.Dial("unix", path) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	if _, err := io.WriteString(sender, "go "); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(sender, "on"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sender.(*net.UnixConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := io.ReadAll(sender); err != nil || len(answer) != 0 {
+		t.Errorf("the listener answers %q, %v", answer, err)
+	}
+}
+
+// The name a socket is made under counts too, where the session's own is shorter.
+func TestAPathTooLongForTheFirstNameIsNamed(t *testing.T) {
+	ownCache(t)
+	path, err := socket("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deeper := filepath.Join(os.Getenv("HOME"), strings.Repeat("d", longest-len(path)-1))
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(name, deeper)
+	}
+	if err := Send("a", "go on"); !errors.Is(err, ErrLong) {
+		t.Errorf("Send gave %v", err)
+	}
+}
+
 func TestAPathTooLongForASocketIsNamed(t *testing.T) {
 	ownCache(t)
 	long := filepath.Join(os.Getenv("HOME"), strings.Repeat("deep", 30))
@@ -160,14 +213,17 @@ func TestListenersThatStartTogetherLeaveOneThatIsReached(t *testing.T) {
 		if sent != nil {
 			t.Fatalf("round %d: %v", round, sent)
 		}
-		got := ""
-		for range 2 {
+		got, left := "", 2
+		for end := time.Now().Add(5 * time.Second); left > 0; {
 			select {
 			case text := <-ended:
 				got += text
+				left--
+			case <-time.After(5 * time.Millisecond):
 				// The other one goes home, as when the next hook starts.
 				_ = send(session, "")
-			case <-time.After(5 * time.Second):
+			}
+			if time.Now().After(end) {
 				t.Fatalf("round %d: a listener waits where nothing reaches it", round)
 			}
 		}
