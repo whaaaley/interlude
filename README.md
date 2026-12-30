@@ -159,7 +159,7 @@ It asks about several repositories at the same time, so ten take as long as the 
 
 <img src="assets/results-size.svg" width="100%" alt="Lines of code of interlude">
 
-The chart counts the Go code, with tests but without blanks, comments or generated code.
+The chart counts the Go code, without tests, blanks, comments or generated code.
 `scripts/loc.sh` draws it again from the tracked files.
 
 ## Compared with others
