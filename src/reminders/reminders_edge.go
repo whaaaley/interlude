@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -167,20 +166,4 @@ func move(mine, path string) error {
 		err = os.Rename(mine, path)
 	}
 	return err
-}
-
-// watch gives the check whether the agent that started this program still runs.
-// On Unix the program gets another parent once that one ends. On Windows it keeps the number, and the end can be waited for.
-func watch() func() bool {
-	parent := os.Getppid()
-	var gone atomic.Bool
-	process, err := os.FindProcess(parent)
-	if err != nil {
-		return func() bool { return false }
-	}
-	go func() {
-		_, err := process.Wait()
-		gone.Store(err == nil)
-	}()
-	return func() bool { return !gone.Load() && os.Getppid() == parent }
 }

@@ -205,8 +205,9 @@ func TestListenersThatStartTogetherLeaveOneThatIsReached(t *testing.T) {
 				ended <- text
 			}()
 		}
+		// Windows lets a sender that stands behind another one wait until its time is over.
 		sent := errors.New("not sent")
-		for end := time.Now().Add(5 * time.Second); sent != nil && time.Now().Before(end); {
+		for end := time.Now().Add(3 * answers); sent != nil && time.Now().Before(end); {
 			time.Sleep(5 * time.Millisecond)
 			sent = send(session, "go on")
 		}
@@ -214,7 +215,6 @@ func TestListenersThatStartTogetherLeaveOneThatIsReached(t *testing.T) {
 			t.Fatalf("round %d: %v", round, sent)
 		}
 		got, left := "", 2
-		// Windows lets a sender that stands behind another one wait until its time is over.
 		for end := time.Now().Add(3 * answers); left > 0; {
 			select {
 			case text := <-ended:
