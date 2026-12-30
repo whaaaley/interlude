@@ -85,9 +85,9 @@ func give(path, text string) error {
 }
 
 func wait(session string) (string, error) {
-	runs := watch()
+	runs, unseen := watch()
 	path, err := socket(session)
-	if err != nil {
+	if err := errors.Join(unseen, err); err != nil {
 		return "", err
 	}
 	// An older listener goes home at an empty message. One that doesn't answer sees for itself that its place is taken.
