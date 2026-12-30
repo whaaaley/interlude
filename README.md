@@ -186,7 +186,7 @@ assets/
 scripts/
   check             runs the lint, test and rule checks
   loc.sh            draws results-size.svg
-.github/workflows/  the checks, and the release once they pass
+.github/workflows/  the checks, the file names, and the release of main after them
 ```
 
 ## Testing instructions
@@ -201,6 +201,7 @@ scripts/check github     # the page on GitHub, with gh
 ```
 
 When `lint` names `assets/results-size.svg`, the chart shows another line count than the files have: `scripts/loc.sh` draws it again.
+[Dogtag](https://whaaaley.github.io/dogtag/) holds each name to Conventional Files, and `names.yaml` runs it on every push: `go run github.com/whaaaley/dogtag@v0.5.0`.
 The tests ask GitHub nothing, since a stand-in answers for gh.
 One has saga run the hook. It is skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
 [Canon](https://github.com/whaaaley/canon) is a separate tool, and has to be installed.
