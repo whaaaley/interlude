@@ -5,6 +5,12 @@
 why = "owner.toml leaves every public project; standards checks for the name itself."
 verdict = "project"
 behavior = "which shared rule files the project holds"
+[files.".canon/scripts.toml"]
+
+[[files.".canon/scripts.toml".3d0798663095]]
+why = "Interlude's rule covers every file in scripts/, and each is a shell script."
+verdict = "project"
+behavior = "canon check would no longer hold a script added later."
 [files.".github/workflows/check.yaml"]
 
 [[files.".github/workflows/check.yaml".2084dc2257be]]
@@ -39,9 +45,3 @@ behavior = "which released version of the tool checks or releases the project"
 why = "The comment names the project the checks belong to."
 verdict = "project"
 behavior = "none, the comment names this project"
-[files."scripts/loc.sh"]
-
-[[files."scripts/loc.sh".53acc4db810f]]
-why = "Each project's size chart compares it with the tools that do the same job."
-verdict = "project"
-behavior = "which projects the size chart shows"

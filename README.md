@@ -176,7 +176,7 @@ It asks about several repositories at the same time, so ten take as long as the 
 <img src="assets/results-size.svg" width="100%" alt="Lines of code of interlude">
 
 The chart counts the Go code, without tests, blanks, comments or generated code.
-`scripts/loc.sh` draws it again from the tracked files.
+[Stave](https://github.com/whaaaley/stave) draws the charts from `charts.json`, and `stave count` counts the lines again.
 
 ## Compared with others
 
@@ -224,7 +224,6 @@ assets/
   results-size.svg  the lines-of-code chart above
 scripts/
   check             runs the lint, test and rule checks
-  loc.sh            draws results-size.svg
 .github/workflows/  the checks, and the release of main after them
 ```
 
@@ -233,14 +232,14 @@ scripts/
 Run each check from the repository's root:
 
 ```sh
-scripts/check lint       # gofmt, go vet on each system, exhaustive, dogtag, and the size chart
+scripts/check lint       # gofmt, go vet on each system, exhaustive, dogtag, and the charts
 scripts/check test       # go test ./...
 scripts/check cov        # go test -cover ./..., each package's share
 scripts/check decisions  # canon's rules in .canon/
 scripts/check github     # the page on GitHub, with gh
 ```
 
-When `lint` names `assets/results-size.svg`, the chart shows another line count than the files have: `scripts/loc.sh` draws it again.
+When `lint` names a chart, it no longer shows what `charts.json` says or how many lines the files have: `go run github.com/whaaaley/stave@v0.1.2 count` draws it again.
 [Dogtag](https://whaaaley.github.io/dogtag/) holds each name to Conventional Files, and `scripts/check lint` runs it: `go run github.com/whaaaley/dogtag@v0.5.0`.
 The tests ask GitHub nothing, since a stand-in answers for gh.
 Two have saga run a hook. They are skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
