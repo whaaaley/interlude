@@ -34,7 +34,7 @@ func FromGitHub(repositories []string, author string) ([]Issue, error) {
 }
 
 func fetch(repository, name, author string) ([]Issue, error) {
-	args := []string{"issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,url,labels", "-R", repository}
+	args := []string{"issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,url,labels", "-R", whole(repository)}
 	if author != "" {
 		args = append(args, "--author", author)
 	}
@@ -50,6 +50,14 @@ func fetch(repository, name, author string) ([]Issue, error) {
 		return nil, fmt.Errorf("gh's answer about %s can't be read: %w", repository, err)
 	}
 	return list, nil
+}
+
+// whole names the server too, since gh would else take the one its own settings prefer.
+func whole(repository string) string {
+	if strings.Count(repository, "/") == 1 {
+		return "github.com/" + repository
+	}
+	return repository
 }
 
 // Names gives each repository the name its issues carry: none for the only one, or else the last part, or all of it when two end alike.
@@ -93,16 +101,23 @@ func GitHub(name string, printed []byte) ([]Issue, error) {
 	return list, nil
 }
 
-// Repository asks gh for the name of the current folder's own repository. Its error is why gh can't tell.
+// Repository gives the name of the current folder's own repository on GitHub, and none when the folder has no remote.
+// An error says that there may be one, and why it can't be told.
 func Repository() (string, error) {
-	printed, said, err := gh([]string{"repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"})
+	remotes, err := remotes()
+	if err != nil || remotes == "" {
+		return "", err
+	}
+	printed, said, err := gh([]string{"repo", "view", "--json", "url", "--jq", ".url"})
 	if errors.Is(err, ErrNoGh) {
 		return "", err
 	}
 	if err != nil {
-		return "", errors.New(reason(said, err))
+		return "", errors.New("gh can't tell the repository: " + reason(said, err))
 	}
-	return clean(string(printed)), nil
+	// gh takes a name without a server for one on github.com.
+	name := strings.TrimPrefix(clean(string(printed)), "https://")
+	return strings.TrimPrefix(name, "github.com/"), nil
 }
 
 // reason is gh's first line, or how it ended when it said nothing.

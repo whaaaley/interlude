@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -24,8 +25,8 @@ func TestMain(m *testing.M) {
 func actAsGh(args []string) int {
 	asked := strings.Join(args, " ")
 	number, repository := 7, "shop"
-	if asked == "repo view --json nameWithOwner --jq .nameWithOwner" && os.Getenv("GH_FAILS") == "" {
-		fmt.Println("octocat/shop")
+	if asked == "repo view --json url --jq .url" && os.Getenv("GH_FAILS") == "" {
+		fmt.Println("https://" + cmp.Or(os.Getenv("GH_SERVER"), "github.com") + "/octocat/shop")
 		return 0
 	}
 	if strings.Contains(asked, "octocat/api") {
@@ -116,6 +117,8 @@ func TestIssues(t *testing.T) {
 		{"a to-do file", block + `todo = "TODO.md"`, item},
 		{"a to-do file elsewhere", block + `todo = "../plan/PLAN.md"`, elsewhere},
 		{"both, GitHub first", block + "todo = \"TODO.md\"\ngithub = [\"octocat/shop\"]", own + item},
+		{"an author beside a to-do file, for whom it means nothing", block + "todo = \"TODO.md\"\nauthor = \"octocat\"", item},
+		{"another project without a source", block + "todo = \"TODO.md\"\n[project.\"~/work/shop-api\"]\nauthor = \"octocat\"", item},
 		{"an author", block + "github = [\"octocat/shop\"]\nauthor = \"octocat\"", strings.Replace(own, "hello", "hello, by octocat", 1)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -140,8 +143,6 @@ func TestIssuesRefuses(t *testing.T) {
 	for _, test := range []struct{ name, settings, args, want string }{
 		{"a source, which stands in the settings alone", block + `github = ["octocat/shop"]`, "issues github", "takes no source"},
 		{"no to-do file", block + `todo = "TODO.md"`, "issues", "TODO.md"},
-		{"a project without a source", block, "issues", "github or todo"},
-		{"an author without a repository", block + "todo = \"TODO.md\"\nauthor = \"octocat\"", "issues", "author"},
 		{"a repository gh can't read", block + `github = ["octocat/shop", "octocat/gone"]`, "issues", "octocat/gone: GraphQL: Could not resolve"},
 		{"broken settings", "version = 3", "issues", "interlude.toml"},
 		{"a command it doesn't know", "", "watch", "watch"},
@@ -175,11 +176,14 @@ func TestIssuesSaysWhatToWrite(t *testing.T) {
 		{"no file", "", "", "version = 1\n\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
 		{"an empty file", "\n", "", "version = 1\n\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
 		{"a file with another project", other, "", "[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
-		{"no repository on GitHub", other, "yes", "[project.\"~/work/shop\"]\n# gh names no repository here: GraphQL: Could not resolve to a Repository\ntodo = \"TODO.md\"\n", item},
+		{"no remote", other, "yes", "[project.\"~/work/shop\"]\ntodo = \"TODO.md\"\n", item},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			home := setUp(t, test.settings)
 			t.Setenv("GH_FAILS", test.fails)
+			if test.fails == "" {
+				addRemote(t)
+			}
 			write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
 			var out, problem bytes.Buffer
 			if code := Run([]string{"issues"}, noInput, &out, &problem); code != 2 || out.Len() > 0 {
@@ -197,6 +201,57 @@ func TestIssuesSaysWhatToWrite(t *testing.T) {
 	}
 }
 
+func addRemote(t *testing.T) {
+	t.Helper()
+	run(t, "git", "init", "-q")
+	run(t, "git", "remote", "add", "origin", "https://github.com/octocat/shop.git")
+}
+
+// A checkout whose repository can't be looked up right now must not be told to write its to-do file alone.
+func TestIssuesGuessesNothingWhenGhFails(t *testing.T) {
+	setUp(t, "")
+	addRemote(t)
+	t.Setenv("GH_FAILS", "yes")
+	var out, problem bytes.Buffer
+	code := Run([]string{"issues"}, noInput, &out, &problem)
+	if said := problem.String(); code != 2 || !strings.Contains(said, "doesn't name ~/work/shop") || !strings.Contains(said, "GraphQL: Could not resolve") || strings.Contains(said, "todo =") {
+		t.Errorf("exit %d, said %q", code, said)
+	}
+	t.Setenv("PATH", t.TempDir())
+	problem.Reset()
+	if Run([]string{"issues"}, noInput, &out, &problem); strings.Contains(problem.String(), "todo =") {
+		t.Errorf("without git and gh it said %q", problem.String())
+	}
+}
+
+func TestIssuesNamesTheServerOfARepository(t *testing.T) {
+	setUp(t, "")
+	addRemote(t)
+	t.Setenv("GH_SERVER", "git.example.com")
+	var out, problem bytes.Buffer
+	if Run([]string{"issues"}, noInput, &out, &problem); !strings.Contains(problem.String(), "github = [\"git.example.com/octocat/shop\"]") {
+		t.Errorf("said %q", problem.String())
+	}
+}
+
+// The version before took the folder's own repository for a block with an author alone.
+func TestIssuesSaysWhichLineABlockLacks(t *testing.T) {
+	settings := "version = 1\n[project.\"~/work/shop\"]\nauthor = \"octocat\"\n"
+	home := setUp(t, settings)
+	addRemote(t)
+	file := filepath.Join(home, "config", "interlude", "interlude.toml")
+	var out, problem bytes.Buffer
+	code := Run([]string{"issues"}, noInput, &out, &problem)
+	line := "github = [\"octocat/shop\"]\n"
+	if want := "interlude: " + file + " gives ~/work/shop no github or todo\nnext: write this into its block:\n\n" + line; code != 2 || problem.String() != want {
+		t.Fatalf("exit %d, said\n%s\nwant\n%s", code, problem.String(), want)
+	}
+	write(t, file, settings+line, 0o644)
+	if code := Run([]string{"issues"}, noInput, &out, &problem); code != 0 || !strings.Contains(out.String(), `"#7","title":"Say hello, by octocat"`) {
+		t.Errorf("exit %d, printed %q", code, out.String())
+	}
+}
+
 // A folder's name can hold what TOML writes in another way.
 func TestIssuesSaysWhatToWriteForAnOddFolder(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -208,6 +263,7 @@ func TestIssuesSaysWhatToWriteForAnOddFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(odd)
+	addRemote(t)
 	var out, problem bytes.Buffer
 	Run([]string{"issues"}, noInput, &out, &problem)
 	_, lines, _ := strings.Cut(problem.String(), "\n\n")

@@ -4,7 +4,7 @@
 
 `interlude issues` lists the project in the current folder, which is where saga runs a hook. The [settings](#settings) name its sources, and `github` comes before `todo`.
 
-A project they don't name gets no list. Interlude says what to write for it: its folder and its repository on GitHub, as gh knows it, or `TODO.md` where gh can't tell, with gh's reason above it.
+A project they don't name gets no list. Interlude says what to write for it: its folder and its repository on GitHub, as gh knows it, or `TODO.md` in a folder without a Git remote. When there is a remote and gh can't answer, it says why and suggests nothing.
 
 Each line holds the `id`, `title`, `status`, `labels` and `link` that [`saga issues`](https://github.com/whaaaley/saga/blob/main/docs/commands.md) reads. The status is always `open`.
 
@@ -66,6 +66,8 @@ Each prints a reason and a `next:` line on stderr, prints no issue, and exits 2.
 | It says | What to do |
 | --- | --- |
 | `…/interlude.toml doesn't name ~/work/shop` | write the lines below it into that file |
+| `…/interlude.toml gives ~/work/shop no github or todo` | write the line below it into the project's block |
+| `…, and gh can't tell the repository: …` | read gh's own words after it, then run it again |
 | `issues takes no source, and got "github"` | leave it out, and name it in the settings |
 | `gh is not installed` | install it from [cli.github.com](https://cli.github.com) |
 | `gh can't read octocat/shop: …` | read gh's own words after it |

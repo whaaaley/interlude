@@ -138,10 +138,17 @@ func list() (string, *failure) {
 	return string(text), nil
 }
 
-// lines says what to write for a project the settings don't name: its repository, or a to-do file where gh knows none.
+// lines says what to write for a project without a source. Where its repository can't be told right now, it guesses none.
 func lines(missing *settings.Unlisted) *failure {
-	repository, why := issues.Repository()
-	return &failure{missing.Error(), "write this into it:\n\n" + missing.Block(repository, why, "TODO.md")}
+	repository, err := issues.Repository()
+	if err != nil {
+		return &failure{fmt.Sprintf("%v, and %v", missing, err), "mend that and run it again to see what to write, or write the project in yourself, as interlude help says"}
+	}
+	where := "into it"
+	if missing.Block {
+		where = "into its block"
+	}
+	return &failure{missing.Error(), "write this " + where + ":\n\n" + missing.Lines(repository, "TODO.md")}
 }
 
 func from(source string, project settings.Project) ([]issues.Issue, *failure) {

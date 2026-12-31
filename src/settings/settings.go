@@ -38,23 +38,33 @@ type file struct {
 	Project map[string]Project `toml:"project"`
 }
 
-// Unlisted says that the settings don't name the project in the current folder.
+// Unlisted says that the settings give no source for the project in the current folder.
 type Unlisted struct {
 	File   string
 	Folder string // as the file would name it
 	New    bool   // there is no such file yet, or nothing in it
+	Block  bool   // the project's block is there, and lacks a source
 }
 
-func (missing *Unlisted) Error() string { return missing.File + " doesn't name " + missing.Folder }
+func (missing *Unlisted) Error() string {
+	if missing.Block {
+		return missing.File + " gives " + missing.Folder + " no github or todo"
+	}
+	return missing.File + " doesn't name " + missing.Folder
+}
 
-// Block is what to write into the file for it: its repository on GitHub, or else its to-do file, and why.
-func (missing *Unlisted) Block(repository string, why error, todo string) string {
-	head, line := "", "github = ["+quoted(repository)+"]"
+// Lines is what to write into the file: the project's repository on GitHub, or its to-do file when it has none.
+func (missing *Unlisted) Lines(repository, todo string) string {
+	line := "todo = " + quoted(todo)
+	if repository != "" {
+		line = "github = [" + quoted(repository) + "]"
+	}
+	if missing.Block {
+		return line
+	}
+	head := ""
 	if missing.New {
 		head = "version = 1\n\n"
-	}
-	if why != nil {
-		line = "# gh names no repository here: " + why.Error() + "\ntodo = " + quoted(todo)
 	}
 	return head + "[project." + quoted(missing.Folder) + "]\n" + line
 }
@@ -130,7 +140,12 @@ func Here() (Project, error) {
 	if len(names) == 0 {
 		return Project{}, missing
 	}
-	return projects[names[0]], nil
+	project := projects[names[0]]
+	if len(project.Sources()) == 0 {
+		missing.Block = true
+		return Project{}, missing
+	}
+	return project, nil
 }
 
 // Read gives what the file says about each project, by its folder. A folder that begins with ~ lies below home.
@@ -193,12 +208,6 @@ func check(project Project, keys map[string]any) error {
 		if empty[key] {
 			return fmt.Errorf("%s is empty", key)
 		}
-	}
-	if len(project.GitHub) == 0 && project.Todo == "" {
-		return errors.New("it has no github or todo, so it lists nothing")
-	}
-	if len(project.GitHub) == 0 && project.Author != "" {
-		return errors.New("author counts for github alone, which isn't there")
 	}
 	seen := map[string]bool{}
 	for _, repository := range project.GitHub {
