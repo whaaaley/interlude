@@ -6,8 +6,7 @@ description: "Runs saga's hooks: lists open GitHub issues and to-do items for ho
 # interlude
 
 - Saga runs the command in `[saga.hooks]` of `~/.config/saga/config.toml`: `issues = "interlude issues"`.
-- Sources are `github` and `todo`, written out. With none named, the project's settings decide, or else `github`.
-- A project that lists its work elsewhere has a block in `~/.config/interlude/interlude.toml`, by its exact folder:
+- Each project has a block in `~/.config/interlude/interlude.toml`, by its exact folder, with `github`, `todo` or both. Nothing is listed without one, and the refusal prints the lines to write:
 
   ```toml
   version = 1

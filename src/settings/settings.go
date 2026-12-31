@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -20,21 +21,87 @@ type Project struct {
 	Todo   string   `toml:"todo"`
 }
 
+// Sources gives the project's sources, in the order they are listed.
+func (project Project) Sources() []string {
+	var sources []string
+	if len(project.GitHub) > 0 {
+		sources = append(sources, "github")
+	}
+	if project.Todo != "" {
+		sources = append(sources, "todo")
+	}
+	return sources
+}
+
 type file struct {
 	Version int                `toml:"version"`
 	Project map[string]Project `toml:"project"`
 }
 
-// Here gives what the settings say about the project in the current folder, which is nothing when there is no file.
+// Unlisted says that the settings don't name the project in the current folder.
+type Unlisted struct {
+	File   string
+	Folder string // as the file would name it
+	New    bool   // there is no such file yet
+}
+
+func (missing *Unlisted) Error() string { return missing.File + " doesn't name " + missing.Folder }
+
+// Block is what to write into the file for it: its repository on GitHub, or else its to-do file, and why.
+func (missing *Unlisted) Block(repository string, why error, todo string) string {
+	head, line := "", "github = ["+quoted(repository)+"]"
+	if missing.New {
+		head = "version = 1\n\n"
+	}
+	if why != nil {
+		line = "# gh names no repository here: " + why.Error() + "\ntodo = " + quoted(todo)
+	}
+	return head + "[project." + quoted(missing.Folder) + "]\n" + line
+}
+
+// quoted writes a text as TOML's basic string.
+func quoted(text string) string {
+	var written strings.Builder
+	written.WriteByte('"')
+	for _, sign := range text {
+		switch {
+		case sign == '"' || sign == '\\':
+			written.WriteString(`\` + string(sign))
+		case unicode.IsControl(sign):
+			fmt.Fprintf(&written, `\u%04X`, sign)
+		default:
+			written.WriteRune(sign)
+		}
+	}
+	written.WriteByte('"')
+	return written.String()
+}
+
+// below writes a folder from ~ on when it lies below home, with / on every system.
+func below(folder, home string) string {
+	rest, err := filepath.Rel(home, folder)
+	if err != nil || rest == "." || rest == ".." || strings.HasPrefix(rest, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(folder)
+	}
+	return "~/" + filepath.ToSlash(rest)
+}
+
+// Here gives what the settings say about the project in the current folder, or an Unlisted when they don't name it.
 func Here() (Project, error) {
 	home, err := homeFolder()
 	if err != nil {
 		return Project{}, err
 	}
 	path := filepath.Join(configFolder(home), "interlude", "interlude.toml")
+	current, err := currentFolder()
+	if err != nil {
+		return Project{}, err
+	}
+	missing := &Unlisted{File: path, Folder: below(current, home)}
 	text, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Project{}, nil
+		missing.New = true
+		return Project{}, missing
 	}
 	if err != nil {
 		return Project{}, err
@@ -57,7 +124,7 @@ func Here() (Project, error) {
 		return Project{}, fmt.Errorf("%s: %q and %q are one folder", path, names[0], names[1])
 	}
 	if len(names) == 0 {
-		return Project{}, nil
+		return Project{}, missing
 	}
 	return projects[names[0]], nil
 }
@@ -122,6 +189,12 @@ func check(project Project, keys map[string]any) error {
 		if empty[key] {
 			return fmt.Errorf("%s is empty", key)
 		}
+	}
+	if len(project.GitHub) == 0 && project.Todo == "" {
+		return errors.New("it has no github or todo, so it lists nothing")
+	}
+	if len(project.GitHub) == 0 && project.Author != "" {
+		return errors.New("author counts for github alone, which isn't there")
 	}
 	seen := map[string]bool{}
 	for _, repository := range project.GitHub {

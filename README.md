@@ -40,16 +40,30 @@ For GitHub's issues, install [gh](https://cli.github.com) too, GitHub's own comm
 In a new folder:
 
 ```sh
-mkdir garden && cd garden && echo '- [ ] Water the plants' > TODO.md
-interlude issues todo
-# {"id":"TODO:1","title":"Water the plants","status":"open","link":"TODO.md"}
+mkdir ~/garden && cd ~/garden && echo '- [ ] Water the plants' > TODO.md
+interlude issues
+```
+
+It names the file for its settings, and what to write there:
+
+```toml
+version = 1
+
+[project."~/garden"]
+todo = "TODO.md"
+```
+
+With that in place, the same command prints the list:
+
+```
+{"id":"TODO:1","title":"Water the plants","status":"open","link":"TODO.md"}
 ```
 
 Then put the hook into saga's config, `~/.config/saga/config.toml`:
 
 ```toml
 [saga.hooks]
-issues = "interlude issues todo"
+issues = "interlude issues"
 ```
 
 `saga issues` now prints the same line in a project with a started saga, and saga's window lists it.
@@ -71,7 +85,7 @@ NAME
     interlude - ready-made hooks for saga
 
 SYNOPSIS
-    interlude issues [github] [todo]
+    interlude issues
     interlude remind
     interlude remind listen
     interlude --version
@@ -80,8 +94,8 @@ SYNOPSIS
 DESCRIPTION
     issues prints the open issues of the project in the current
     folder, one JSON object a line, as saga's hooks.issues asks.
-    The sources are listed in the order they are named. With none
-    named, those the settings give the project count, or else github.
+    The settings say where they come from. For a project they don't
+    name, it prints the lines to write there, and no issue.
 
     remind gives the reminder on standard input to the session named
     in SAGA_SESSION, as saga's hooks.remind asks. It says nothing of
@@ -93,12 +107,12 @@ DESCRIPTION
 
 SOURCES
     github
-        The open issues of the folder's own repository, or of those
-        the settings name. It asks gh, GitHub's own command.
+        The open issues of the repositories the settings name. It
+        asks gh, GitHub's own command.
 
     todo
-        The open items, such as "- [ ] Say hello", of TODO.md or of
-        the file the settings name.
+        The open items, such as "- [ ] Say hello", of the file the
+        settings name. It comes after github.
 
 OPTIONS
     --version, -v
@@ -118,8 +132,8 @@ EXIT STATUS
 
 FILES
     ~/.config/interlude/interlude.toml
-        Optional: version = 1, and a [project."<folder>"] with github,
-        author and todo for each project that lists its work elsewhere.
+        version = 1, and a [project."<folder>"] for each project, with
+        github, todo or both, and an author for github.
         $XDG_CONFIG_HOME takes the place of ~/.config.
 
     interlude/<session> in the system's folder for caches
@@ -129,9 +143,11 @@ FILES
 
 ## What it does
 
-**One source, or several.** `interlude issues github todo` prints GitHub's issues first, then the to-do items.
+**Nothing guessed.** The settings name each project and where its work is listed. For one they don't name, interlude prints the lines to write, filled in with its folder and its repository.
 
-**A project with several repositories.** The settings name them, by the project's exact folder:
+**GitHub, a to-do file, or both.** GitHub's issues come first, then the to-do items.
+
+**A project with several repositories.** They stand in one list, below the project's exact folder:
 
 ```toml
 version = 1

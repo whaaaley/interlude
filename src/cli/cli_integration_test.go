@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 func actAsGh(args []string) int {
 	asked := strings.Join(args, " ")
 	number, repository := 7, "shop"
+	if asked == "repo view --json nameWithOwner --jq .nameWithOwner" && os.Getenv("GH_FAILS") == "" {
+		fmt.Println("octocat/shop")
+		return 0
+	}
 	if strings.Contains(asked, "octocat/api") {
 		number, repository = 9, "api"
 	}
@@ -106,18 +110,13 @@ const (
 
 func TestIssues(t *testing.T) {
 	block := "version = 1\n[project.\"~/work/shop\"]\n"
-	for _, test := range []struct{ name, settings, args, want string }{
-		{"github, of the folder", "", "github", own},
-		{"todo, of the folder", "", "todo", item},
-		{"both, as they are named", "", "todo github", item + own},
-		{"github when none is named", "", "", own},
-		{"several repositories, as they are listed", block + `github = ["octocat/api", "octocat/shop"]`, "github", api + shop},
-		{"another to-do file", block + `todo = "../plan/PLAN.md"`, "todo", elsewhere},
-		{"none named, and a to-do file in the settings", block + `todo = "../plan/PLAN.md"`, "", elsewhere},
-		{"none named, and both in the settings", block + "github = [\"octocat/shop\"]\ntodo = \"TODO.md\"", "", shop + item},
-		{"one named, and both in the settings", block + "github = [\"octocat/shop\"]\ntodo = \"TODO.md\"", "github", shop},
-		{"an author", block + `author = "octocat"`, "", strings.Replace(own, "hello", "hello, by octocat", 1)},
-		{"another project's settings", "version = 1\n[project.\"~/work/shop-api\"]\ntodo = \"no.md\"", "", own},
+	for _, test := range []struct{ name, settings, want string }{
+		{"a repository", block + `github = ["octocat/shop"]`, own},
+		{"several repositories, as they are listed", block + `github = ["octocat/api", "octocat/shop"]`, api + shop},
+		{"a to-do file", block + `todo = "TODO.md"`, item},
+		{"a to-do file elsewhere", block + `todo = "../plan/PLAN.md"`, elsewhere},
+		{"both, GitHub first", block + "todo = \"TODO.md\"\ngithub = [\"octocat/shop\"]", own + item},
+		{"an author", block + "github = [\"octocat/shop\"]\nauthor = \"octocat\"", strings.Replace(own, "hello", "hello, by octocat", 1)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			home := setUp(t, test.settings)
@@ -127,7 +126,7 @@ func TestIssues(t *testing.T) {
 			}
 			write(t, filepath.Join(home, "work", "plan", "PLAN.md"), "- [ ] Paint the door\n", 0o644)
 			var out, problem bytes.Buffer
-			code := Run(append([]string{"issues"}, strings.Fields(test.args)...), noInput, &out, &problem)
+			code := Run([]string{"issues"}, noInput, &out, &problem)
 			if code != 0 || out.String() != test.want || problem.Len() > 0 {
 				t.Errorf("exit %d\n%s%s\nwant\n%s", code, out.String(), problem.String(), test.want)
 			}
@@ -139,9 +138,10 @@ func TestIssues(t *testing.T) {
 func TestIssuesRefuses(t *testing.T) {
 	block := "version = 1\n[project.\"~/work/shop\"]\n"
 	for _, test := range []struct{ name, settings, args, want string }{
-		{"a source it doesn't know", "", "issues gitlab", "gitlab"},
-		{"a source twice", "", "issues github github", "twice"},
-		{"no to-do file", "", "issues github todo", "TODO.md"},
+		{"a source, which stands in the settings alone", block + `github = ["octocat/shop"]`, "issues github", "takes no source"},
+		{"no to-do file", block + `todo = "TODO.md"`, "issues", "TODO.md"},
+		{"a project without a source", block, "issues", "github or todo"},
+		{"an author without a repository", block + "todo = \"TODO.md\"\nauthor = \"octocat\"", "issues", "author"},
 		{"a repository gh can't read", block + `github = ["octocat/shop", "octocat/gone"]`, "issues", "octocat/gone: GraphQL: Could not resolve"},
 		{"broken settings", "version = 3", "issues", "interlude.toml"},
 		{"a command it doesn't know", "", "watch", "watch"},
@@ -160,11 +160,59 @@ func TestIssuesRefuses(t *testing.T) {
 }
 
 func TestIssuesWithoutGh(t *testing.T) {
-	setUp(t, "")
+	setUp(t, "version = 1\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n")
 	t.Setenv("PATH", t.TempDir())
 	var problem bytes.Buffer
 	if code := Run([]string{"issues"}, noInput, io.Discard, &problem); code != 2 || !strings.Contains(problem.String(), "cli.github.com") {
 		t.Errorf("exit %d, said %q", code, problem.String())
+	}
+}
+
+// What the refusal says to write is right as it stands: copied into the file, it makes the list work.
+func TestIssuesSaysWhatToWrite(t *testing.T) {
+	other := "version = 1\n\n[project.\"~/work/shop-api\"]\ntodo = \"no.md\"\n"
+	for _, test := range []struct{ name, settings, fails, lines, want string }{
+		{"no file", "", "", "version = 1\n\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
+		{"a file with another project", other, "", "[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
+		{"no repository on GitHub", other, "yes", "[project.\"~/work/shop\"]\n# gh names no repository here: GraphQL: Could not resolve to a Repository\ntodo = \"TODO.md\"\n", item},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home := setUp(t, test.settings)
+			t.Setenv("GH_FAILS", test.fails)
+			write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
+			var out, problem bytes.Buffer
+			if code := Run([]string{"issues"}, noInput, &out, &problem); code != 2 || out.Len() > 0 {
+				t.Errorf("exit %d, printed %q", code, out.String())
+			}
+			file := filepath.Join(home, "config", "interlude", "interlude.toml")
+			if want := "interlude: " + file + " doesn't name ~/work/shop\nnext: write this into it:\n\n" + test.lines; problem.String() != want {
+				t.Fatalf("said\n%s\nwant\n%s", problem.String(), want)
+			}
+			write(t, file, test.settings+"\n"+test.lines, 0o644)
+			if code := Run([]string{"issues"}, noInput, &out, &problem); code != 0 || out.String() != test.want {
+				t.Errorf("exit %d, printed %q", code, out.String())
+			}
+		})
+	}
+}
+
+// A folder's name can hold what TOML writes in another way.
+func TestIssuesSaysWhatToWriteForAnOddFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows takes no such name")
+	}
+	home := setUp(t, "")
+	odd := filepath.Join(home, `a "shop" \ b`)
+	if err := os.Mkdir(odd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(odd)
+	var out, problem bytes.Buffer
+	Run([]string{"issues"}, noInput, &out, &problem)
+	_, lines, _ := strings.Cut(problem.String(), "\n\n")
+	write(t, filepath.Join(home, "config", "interlude", "interlude.toml"), lines, 0o644)
+	if code := Run([]string{"issues"}, noInput, &out, &problem); code != 0 || out.String() != own {
+		t.Errorf("exit %d, printed %q, said %q", code, out.String(), problem.String())
 	}
 }
 

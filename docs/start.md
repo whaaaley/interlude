@@ -2,52 +2,50 @@
 
 Interlude lists your open work for saga, so saga's window shows it beside the steps, and wakes an agent that stopped.
 
-## 1. See your list
+## 1. Name your project
 
-[Install interlude](../README.md#install), and run it in a project:
+[Install interlude](../README.md#install). Then write your project into `~/.config/interlude/interlude.toml`, with the repository its issues are in:
+
+```toml
+version = 1
+
+[project."~/work/shop"]
+github = ["octocat/shop"]
+```
+
+- Several repositories stand in the same list: `github = ["octocat/shop", "octocat/shop-api"]`.
+- For a to-do file, write `todo = "TODO.md"`, in place of `github` or below it.
+
+## 2. See your list
+
+Run it in the project's folder:
 
 ```sh
-interlude issues github
+interlude issues
 ```
 
 ```
 {"id":"#12","title":"Say hello","status":"open","link":"https://github.com/octocat/shop/issues/12"}
 ```
 
-Each line is one open issue. For a `TODO.md`, write `todo` in place of `github`.
+Each line is one open issue. In a folder the settings don't name, it prints the lines to add for it.
 
-## 2. Give it to saga
+## 3. Give it to saga
 
-Write this into `~/.config/saga/config.toml`:
+Write this into `~/.config/saga/config.toml`, once for all projects:
 
 ```toml
 [saga.hooks]
 issues = "interlude issues"
 ```
 
-Without a source it takes GitHub, or what the settings give the project. Check it in a project with a started saga:
+Check it in a project with a started saga:
 
 ```sh
 saga issues
 ```
 
 It prints the same lines, and the window shows them.
-
-## 3. Name other places
-
-A project may work on several repositories, or keep its list elsewhere. Write that into `~/.config/interlude/interlude.toml`:
-
-```toml
-version = 1
-
-[project."~/work/shop-loop"]
-github = ["octocat/shop", "octocat/shop-api"]
-
-[project."~/work/garden"]
-todo = "plan/TODO.md"
-```
-
-The same line in saga's config now lists two repositories in the first project, and a file in the second.
 
 ## 4. Wake an agent that stopped
 

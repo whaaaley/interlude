@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,12 +13,9 @@ import (
 // ErrNoGh says that gh, GitHub's own command, is not installed.
 var ErrNoGh = errors.New("gh is not installed")
 
-// FromGitHub lists the open issues of each repository, in their order, or of the current folder's own when there is none.
+// FromGitHub lists the open issues of each repository, in their order.
 // With an author, only the issues that account opened count.
 func FromGitHub(repositories []string, author string) ([]Issue, error) {
-	if len(repositories) == 0 {
-		return fetch("", "", author)
-	}
 	names := Names(repositories)
 	found, problems := make([][]Issue, len(names)), make([]error, len(names))
 	var all sync.WaitGroup
@@ -36,14 +34,7 @@ func FromGitHub(repositories []string, author string) ([]Issue, error) {
 }
 
 func fetch(repository, name, author string) ([]Issue, error) {
-	place := repository
-	if place == "" {
-		place = "this folder's repository"
-	}
-	args := []string{"issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,url,labels"}
-	if repository != "" {
-		args = append(args, "-R", repository)
-	}
+	args := []string{"issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,url,labels", "-R", repository}
 	if author != "" {
 		args = append(args, "--author", author)
 	}
@@ -52,22 +43,20 @@ func fetch(repository, name, author string) ([]Issue, error) {
 		return nil, err
 	}
 	if err != nil {
-		// gh's first line holds its reason.
-		reason, _, _ := strings.Cut(strings.TrimSpace(said), "\n")
-		if reason = clean(reason); reason == "" {
-			reason = err.Error()
-		}
-		return nil, fmt.Errorf("gh can't read %s: %s", place, reason)
+		return nil, fmt.Errorf("gh can't read %s: %s", repository, reason(said, err))
 	}
 	list, err := GitHub(name, printed)
 	if err != nil {
-		return nil, fmt.Errorf("gh's answer about %s can't be read: %w", place, err)
+		return nil, fmt.Errorf("gh's answer about %s can't be read: %w", repository, err)
 	}
 	return list, nil
 }
 
-// Names gives each repository the name its issues carry: the last part, or all of it when two end alike.
+// Names gives each repository the name its issues carry: none for the only one, or else the last part, or all of it when two end alike.
 func Names(repositories []string) []string {
+	if len(repositories) == 1 {
+		return []string{""}
+	}
 	count := map[string]int{}
 	for _, repository := range repositories {
 		count[strings.ToLower(path.Base(repository))]++
@@ -82,7 +71,7 @@ func Names(repositories []string) []string {
 	return names
 }
 
-// GitHub reads what gh printed about one repository. Without a name, the issues are the project's own and carry their number alone.
+// GitHub reads what gh printed about one repository. Without a name, the issues carry their number alone.
 func GitHub(name string, printed []byte) ([]Issue, error) {
 	var answer []struct {
 		Number int
@@ -102,4 +91,22 @@ func GitHub(name string, printed []byte) ([]Issue, error) {
 		list = append(list, open(fmt.Sprintf("%s#%d", name, issue.Number), issue.Title, labels, issue.URL))
 	}
 	return list, nil
+}
+
+// Repository asks gh for the name of the current folder's own repository. Its error is why gh can't tell.
+func Repository() (string, error) {
+	printed, said, err := gh([]string{"repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"})
+	if errors.Is(err, ErrNoGh) {
+		return "", err
+	}
+	if err != nil {
+		return "", errors.New(reason(said, err))
+	}
+	return clean(string(printed)), nil
+}
+
+// reason is gh's first line, or how it ended when it said nothing.
+func reason(said string, err error) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(said), "\n")
+	return cmp.Or(clean(first), err.Error())
 }

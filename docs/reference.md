@@ -2,13 +2,9 @@
 
 ## Issues
 
-`interlude issues [<source>...]` lists the project in the current folder, which is where saga runs a hook.
+`interlude issues` lists the project in the current folder, which is where saga runs a hook. The [settings](#settings) name its sources, and `github` comes before `todo`.
 
-| Given | It lists |
-| --- | --- |
-| sources, as `github todo` | those, in that order |
-| none, and the settings name `github` or `todo` for the project | what they name, `github` first |
-| none, and the settings name neither | `github` |
+A project they don't name gets no list. Interlude says what to write for it: its folder and its repository on GitHub, as gh knows it, or `TODO.md` where gh can't tell, with gh's reason above it.
 
 Each line holds the `id`, `title`, `status`, `labels` and `link` that [`saga issues`](https://github.com/whaaaley/saga/blob/main/docs/commands.md) reads. The status is always `open`.
 
@@ -16,7 +12,7 @@ Each line holds the `id`, `title`, `status`, `labels` and `link` that [`saga iss
 
 It runs `gh issue list`, for up to 1,000 open issues of each repository, with the account gh is signed in with.
 
-| | The folder's own repository | One the settings name |
+| | One repository | Several |
 | --- | --- | --- |
 | `id` | `#12` | `shop-api#12` |
 | `labels` | the issue's | the repository's name, then the issue's |
@@ -25,7 +21,7 @@ When two repositories in one project have the same name, they keep their owner's
 
 ### The todo source
 
-It reads one Markdown file, `TODO.md` unless the settings name another. A line counts when it holds:
+It reads the one Markdown file the settings name. A line counts when it holds:
 
 1. `-`, `*`, `+` or a number with `.` or `)`, after any spaces
 2. `[ ]`
@@ -51,14 +47,14 @@ The listener waits on a socket named after the session, in `interlude/` below th
 
 ## Settings
 
-`~/.config/interlude/interlude.toml`, or `interlude/interlude.toml` below `$XDG_CONFIG_HOME`. The file is optional.
+`~/.config/interlude/interlude.toml`, or `interlude/interlude.toml` below `$XDG_CONFIG_HOME`. `interlude issues` needs it, and `interlude remind` doesn't.
 
 | Key | Holds |
 | --- | --- |
 | `version` | `1` |
-| `[project."<folder>"]` | a project, by its whole path or one that begins with `~/` |
+| `[project."<folder>"]` | a project, by its whole path or one that begins with `~/`. It has `github`, `todo` or both |
 | `github` | its repositories, as `["octocat/shop"]` |
-| `author` | the one account whose issues count |
+| `author` | the one account whose issues on GitHub count |
 | `todo` | its to-do file, seen from the project's folder |
 
 A folder stands for itself alone, not for those below it, and there are no patterns.
@@ -69,8 +65,8 @@ Each prints a reason and a `next:` line on stderr, prints no issue, and exits 2.
 
 | It says | What to do |
 | --- | --- |
-| `no source is called "gitlab"` | name `github` or `todo` |
-| `github is named twice` | name it once |
+| `…/interlude.toml doesn't name ~/work/shop` | write the lines below it into that file |
+| `issues takes no source, and got "github"` | leave it out, and name it in the settings |
 | `gh is not installed` | install it from [cli.github.com](https://cli.github.com) |
 | `gh can't read octocat/shop: …` | read gh's own words after it |
 | `can't read TODO.md: …` | make the file, or name another in the settings |

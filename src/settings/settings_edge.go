@@ -17,6 +17,9 @@ func configFolder(home string) string {
 	return filepath.Join(home, ".config")
 }
 
+// currentFolder is where the project lies, as the person knows it when they came through a link.
+func currentFolder() (string, error) { return os.Getwd() }
+
 func read(path string) ([]byte, error) { return os.ReadFile(path) }
 
 // isHere says whether folder is the current one, links followed. A folder that isn't there is not.

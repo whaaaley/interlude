@@ -14,7 +14,7 @@ const page = `NAME
     interlude - ready-made hooks for saga
 
 SYNOPSIS
-    interlude issues [github] [todo]
+    interlude issues
     interlude remind
     interlude remind listen
     interlude --version
@@ -23,8 +23,8 @@ SYNOPSIS
 DESCRIPTION
     issues prints the open issues of the project in the current
     folder, one JSON object a line, as saga's hooks.issues asks.
-    The sources are listed in the order they are named. With none
-    named, those the settings give the project count, or else github.
+    The settings say where they come from. For a project they don't
+    name, it prints the lines to write there, and no issue.
 
     remind gives the reminder on standard input to the session named
     in SAGA_SESSION, as saga's hooks.remind asks. It says nothing of
@@ -36,12 +36,12 @@ DESCRIPTION
 
 SOURCES
     github
-        The open issues of the folder's own repository, or of those
-        the settings name. It asks gh, GitHub's own command.
+        The open issues of the repositories the settings name. It
+        asks gh, GitHub's own command.
 
     todo
-        The open items, such as "- [ ] Say hello", of TODO.md or of
-        the file the settings name.
+        The open items, such as "- [ ] Say hello", of the file the
+        settings name. It comes after github.
 
 OPTIONS
     --version, -v
@@ -61,8 +61,8 @@ EXIT STATUS
 
 FILES
     ~/.config/interlude/interlude.toml
-        Optional: version = 1, and a [project."<folder>"] with github,
-        author and todo for each project that lists its work elsewhere.
+        version = 1, and a [project."<folder>"] for each project, with
+        github, todo or both, and an author for github.
         $XDG_CONFIG_HOME takes the place of ~/.config.
 
     interlude/<session> in the system's folder for caches
@@ -101,8 +101,10 @@ func answer(args []string, stdin io.Reader) (string, *failure) {
 		return page, nil
 	case len(args) == 1 && (args[0] == "--version" || args[0] == "-v"):
 		return "interlude " + version() + "\n", nil
+	case args[0] == "issues" && len(args) == 1:
+		return list()
 	case args[0] == "issues":
-		return list(args[1:])
+		return "", &failure{fmt.Sprintf("issues takes no source, and got %q", args[1]), "run interlude issues, and name github or todo for the project in the settings"}
 	case args[0] == "remind" && len(args) == 1:
 		return "", remind(stdin)
 	case args[0] == "remind":
@@ -112,21 +114,17 @@ func answer(args []string, stdin io.Reader) (string, *failure) {
 }
 
 // list prints the issues of each source, or of none when one can't be read, since saga then keeps those it had.
-func list(sources []string) (string, *failure) {
-	for at, source := range sources {
-		if slices.Contains(sources[:at], source) {
-			return "", &failure{source + " is named twice", "name each source once"}
-		}
-	}
+func list() (string, *failure) {
 	project, err := settings.Here()
+	var missing *settings.Unlisted
+	if errors.As(err, &missing) {
+		return "", lines(missing)
+	}
 	if err != nil {
 		return "", &failure{err.Error(), "mend the settings, whose form is in interlude help"}
 	}
-	if len(sources) == 0 {
-		sources = usual(project)
-	}
 	var all []issues.Issue
-	for _, source := range sources {
+	for _, source := range project.Sources() {
 		found, problem := from(source, project)
 		if problem != nil {
 			return "", problem
@@ -140,16 +138,10 @@ func list(sources []string) (string, *failure) {
 	return string(text), nil
 }
 
-// usual gives the sources of a project when none is named: those its settings give, or else GitHub.
-func usual(project settings.Project) []string {
-	var sources []string
-	if len(project.GitHub) > 0 || project.Todo == "" {
-		sources = append(sources, "github")
-	}
-	if project.Todo != "" {
-		sources = append(sources, "todo")
-	}
-	return sources
+// lines says what to write for a project the settings don't name: its repository, or a to-do file where gh knows none.
+func lines(missing *settings.Unlisted) *failure {
+	repository, why := issues.Repository()
+	return &failure{missing.Error(), "write this into it:\n\n" + missing.Block(repository, why, "TODO.md")}
 }
 
 func from(source string, project settings.Project) ([]issues.Issue, *failure) {
@@ -164,15 +156,11 @@ func from(source string, project settings.Project) ([]issues.Issue, *failure) {
 		}
 		return found, nil
 	case "todo":
-		path := project.Todo
-		if path == "" {
-			path = "TODO.md"
-		}
-		found, err := issues.FromTodo(path)
+		found, err := issues.FromTodo(project.Todo)
 		if err != nil {
 			return nil, &failure{err.Error(), "make the file, or name another as todo in the settings"}
 		}
 		return found, nil
 	}
-	return nil, &failure{fmt.Sprintf("no source is called %q", source), "name github, todo or both"}
+	return nil, &failure{fmt.Sprintf("no source is called %q", source), "run interlude help"}
 }
