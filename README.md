@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/whaaaley/interlude/actions/workflows/release.yaml"><img src="https://github.com/whaaaley/interlude/actions/workflows/release.yaml/badge.svg" alt="Release"></a>
   <a href="https://pkg.go.dev/github.com/whaaaley/interlude"><img src="https://pkg.go.dev/badge/github.com/whaaaley/interlude.svg" alt="Go Reference"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/MIT-blue" alt="License: MIT"></a>
 </p>
 
 **Ready-made hooks for saga.**
@@ -225,7 +225,7 @@ assets/
 scripts/
   check             runs the lint, test and rule checks
   loc.sh            draws results-size.svg
-.github/workflows/  the checks, the file names, and the release of main after them
+.github/workflows/  the checks, and the release of main after them
 ```
 
 ## Testing instructions
@@ -233,14 +233,15 @@ scripts/
 Run each check from the repository's root:
 
 ```sh
-scripts/check lint       # gofmt, go vet for Linux, macOS and Windows, and the size chart
+scripts/check lint       # gofmt, go vet on each system, exhaustive, dogtag, and the size chart
 scripts/check test       # go test ./...
+scripts/check cov        # go test -cover ./..., each package's share
 scripts/check decisions  # canon's rules in .canon/
 scripts/check github     # the page on GitHub, with gh
 ```
 
 When `lint` names `assets/results-size.svg`, the chart shows another line count than the files have: `scripts/loc.sh` draws it again.
-[Dogtag](https://whaaaley.github.io/dogtag/) holds each name to Conventional Files, and `names.yaml` runs it on every push: `go run github.com/whaaaley/dogtag@v0.5.0`.
+[Dogtag](https://whaaaley.github.io/dogtag/) holds each name to Conventional Files, and `scripts/check lint` runs it: `go run github.com/whaaaley/dogtag@v0.5.0`.
 The tests ask GitHub nothing, since a stand-in answers for gh.
 Two have saga run a hook. They are skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
 [Canon](https://github.com/whaaaley/canon) is a separate tool, and has to be installed.
