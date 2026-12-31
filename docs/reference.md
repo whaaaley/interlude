@@ -4,7 +4,7 @@
 
 `interlude issues` lists the project in the current folder, which is where saga runs a hook. The [settings](#settings) name its sources, and `github` comes before `todo`.
 
-A project they don't name gets no list. Interlude says what to write for it: its folder and its repository on GitHub, as gh knows it, or `TODO.md` in a folder without a Git remote. When there is a remote and gh can't answer, it says why and suggests nothing.
+A project they don't name gets no list. Interlude says what to write for it: its folder and its repository on GitHub, as gh knows it, or `TODO.md` in a folder without a Git remote. A repository that `GH_REPO` names goes first. When there is a remote and gh can't answer, it says why and suggests nothing.
 
 Each line holds the `id`, `title`, `status`, `labels` and `link` that [`saga issues`](https://github.com/whaaaley/saga/blob/main/docs/commands.md) reads. The status is always `open`.
 

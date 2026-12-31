@@ -37,6 +37,9 @@ func actAsGh(args []string) int {
 		return 1
 	}
 	title := "Say hello"
+	if os.Getenv("GH_HOST") != "" && strings.Contains(asked, "-R octocat/") {
+		title = "Say hello, from " + os.Getenv("GH_HOST")
+	}
 	if strings.Contains(asked, "--author octocat") {
 		title = "Say hello, by octocat"
 	}
@@ -85,6 +88,8 @@ func setUp(t *testing.T, settings string) string {
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GH_REPO", "")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
@@ -224,13 +229,33 @@ func TestIssuesGuessesNothingWhenGhFails(t *testing.T) {
 	}
 }
 
-func TestIssuesNamesTheServerOfARepository(t *testing.T) {
-	setUp(t, "")
-	addRemote(t)
-	t.Setenv("GH_SERVER", "git.example.com")
+func TestIssuesNamesTheRepositoryThatGhWouldTake(t *testing.T) {
+	for _, test := range []struct{ name, variable, value, want string }{
+		{"a server of its own", "GH_SERVER", "git.example.com", "git.example.com/octocat/shop"},
+		{"github.com, while gh prefers another", "GH_HOST", "git.example.com", "github.com/octocat/shop"},
+		{"the one that gh is told, without a remote", "GH_REPO", "octocat/api", "octocat/api"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setUp(t, "")
+			t.Setenv(test.variable, test.value)
+			if test.variable != "GH_REPO" {
+				addRemote(t)
+			}
+			var out, problem bytes.Buffer
+			if Run([]string{"issues"}, noInput, &out, &problem); !strings.Contains(problem.String(), "github = [\""+test.want+"\"]") {
+				t.Errorf("said %q", problem.String())
+			}
+		})
+	}
+}
+
+// A name without a server is on the one that gh prefers.
+func TestIssuesLeavesTheServerToGh(t *testing.T) {
+	setUp(t, "version = 1\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n")
+	t.Setenv("GH_HOST", "git.example.com")
 	var out, problem bytes.Buffer
-	if Run([]string{"issues"}, noInput, &out, &problem); !strings.Contains(problem.String(), "github = [\"git.example.com/octocat/shop\"]") {
-		t.Errorf("said %q", problem.String())
+	if Run([]string{"issues"}, noInput, &out, &problem); !strings.Contains(out.String(), "from git.example.com") {
+		t.Errorf("printed %q, said %q", out.String(), problem.String())
 	}
 }
 

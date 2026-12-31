@@ -34,7 +34,7 @@ func FromGitHub(repositories []string, author string) ([]Issue, error) {
 }
 
 func fetch(repository, name, author string) ([]Issue, error) {
-	args := []string{"issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,url,labels", "-R", whole(repository)}
+	args := []string{"issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,url,labels", "-R", repository}
 	if author != "" {
 		args = append(args, "--author", author)
 	}
@@ -50,14 +50,6 @@ func fetch(repository, name, author string) ([]Issue, error) {
 		return nil, fmt.Errorf("gh's answer about %s can't be read: %w", repository, err)
 	}
 	return list, nil
-}
-
-// whole names the server too, since gh would else take the one its own settings prefer.
-func whole(repository string) string {
-	if strings.Count(repository, "/") == 1 {
-		return "github.com/" + repository
-	}
-	return repository
 }
 
 // Names gives each repository the name its issues carry: none for the only one, or else the last part, or all of it when two end alike.
@@ -104,6 +96,9 @@ func GitHub(name string, printed []byte) ([]Issue, error) {
 // Repository gives the name of the current folder's own repository on GitHub, and none when the folder has no remote.
 // An error says that there may be one, and why it can't be told.
 func Repository() (string, error) {
+	if told := setting("GH_REPO"); told != "" {
+		return clean(told), nil
+	}
 	remotes, err := remotes()
 	if err != nil || remotes == "" {
 		return "", err
@@ -115,8 +110,11 @@ func Repository() (string, error) {
 	if err != nil {
 		return "", errors.New("gh can't tell the repository: " + reason(said, err))
 	}
-	// gh takes a name without a server for one on github.com.
 	name := strings.TrimPrefix(clean(string(printed)), "https://")
+	// gh looks for a name without a server on the one GH_HOST prefers, or else on github.com.
+	if server := setting("GH_HOST"); server != "" && server != "github.com" {
+		return name, nil
+	}
 	return strings.TrimPrefix(name, "github.com/"), nil
 }
 

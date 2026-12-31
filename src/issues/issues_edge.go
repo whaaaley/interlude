@@ -21,6 +21,9 @@ func gh(args []string) (printed []byte, said string, err error) {
 	return printed, problem.String(), err
 }
 
+// setting reads one of the variables that gh goes by.
+func setting(name string) string { return os.Getenv(name) }
+
 // remotes gives the names of the current folder's Git remotes, and none for a folder that is no repository.
 func remotes() (string, error) {
 	var problem bytes.Buffer
