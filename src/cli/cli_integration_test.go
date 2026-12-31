@@ -146,7 +146,7 @@ func TestIssues(t *testing.T) {
 func TestIssuesRefuses(t *testing.T) {
 	block := "version = 1\n[project.\"~/work/shop\"]\n"
 	for _, test := range []struct{ name, settings, args, want string }{
-		{"a source, which stands in the settings alone", block + `github = ["octocat/shop"]`, "issues github", "takes no source"},
+		{"a source it doesn't know", block + `github = ["octocat/shop"]`, "issues gitlab", "takes no source"},
 		{"no to-do file", block + `todo = "TODO.md"`, "issues", "TODO.md"},
 		{"a repository gh can't read", block + `github = ["octocat/shop", "octocat/gone"]`, "issues", "octocat/gone: GraphQL: Could not resolve"},
 		{"broken settings", "version = 3", "issues", "interlude.toml"},
@@ -249,6 +249,41 @@ func TestIssuesNamesTheRepositoryThatGhWouldTake(t *testing.T) {
 	}
 }
 
+// The version before took sources as arguments, so a call that still names some hears how to keep exactly those.
+func TestIssuesSaysHowToKeepTheSourcesOfAnOldCall(t *testing.T) {
+	block := "[project.\"~/work/shop\"]\n"
+	for _, test := range []struct{ name, settings, args, lines, want string }{
+		{"a to-do file in a checkout", "", "todo", "version = 1\n\n" + block + "todo = \"TODO.md\"\n", item},
+		{"GitHub", "", "github", "version = 1\n\n" + block + "github = [\"octocat/shop\"]\n", own},
+		{"both", "", "todo github", "version = 1\n\n" + block + "github = [\"octocat/shop\"]\ntodo = \"TODO.md\"\n", own + item},
+		{"one of the two in the settings", "version = 1\n" + block + "github = [\"octocat/api\"]\nauthor = \"octocat\"\ntodo = \"PLAN.md\"\n", "todo", block + "todo = \"PLAN.md\"\n", ""},
+		{"one that the settings lack", "version = 1\n" + block + "todo = \"PLAN.md\"\n", "github", block + "github = [\"octocat/shop\"]\n", own},
+		{"those the settings have", "version = 1\n" + block + "todo = \"TODO.md\"\n", "todo", "", item},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home := setUp(t, test.settings)
+			addRemote(t)
+			write(t, "TODO.md", "- [ ] Water the plants\n", 0o644)
+			write(t, "PLAN.md", "", 0o644)
+			var out, problem bytes.Buffer
+			code := Run(append([]string{"issues"}, strings.Fields(test.args)...), noInput, &out, &problem)
+			first, rest, _ := strings.Cut(problem.String(), "\n\n")
+			if code != 2 || !strings.Contains(first, "takes no source") || rest != test.lines {
+				t.Fatalf("exit %d, said\n%s", code, problem.String())
+			}
+			if test.lines != "" {
+				if !strings.HasPrefix(rest, "version") {
+					rest = "version = 1\n" + rest
+				}
+				write(t, filepath.Join(home, "config", "interlude", "interlude.toml"), rest, 0o644)
+			}
+			if code := Run([]string{"issues"}, noInput, &out, &problem); code != 0 || out.String() != test.want {
+				t.Errorf("exit %d, printed %q", code, out.String())
+			}
+		})
+	}
+}
+
 // A name without a server is on the one that gh prefers.
 func TestIssuesLeavesTheServerToGh(t *testing.T) {
 	setUp(t, "version = 1\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n")
@@ -260,18 +295,18 @@ func TestIssuesLeavesTheServerToGh(t *testing.T) {
 }
 
 // The version before took the folder's own repository for a block with an author alone.
-func TestIssuesSaysWhichLineABlockLacks(t *testing.T) {
+func TestIssuesSaysHowToMendABlockWithoutASource(t *testing.T) {
 	settings := "version = 1\n[project.\"~/work/shop\"]\nauthor = \"octocat\"\n"
 	home := setUp(t, settings)
 	addRemote(t)
 	file := filepath.Join(home, "config", "interlude", "interlude.toml")
 	var out, problem bytes.Buffer
 	code := Run([]string{"issues"}, noInput, &out, &problem)
-	line := "github = [\"octocat/shop\"]\n"
-	if want := "interlude: " + file + " gives ~/work/shop no github or todo\nnext: write this into its block:\n\n" + line; code != 2 || problem.String() != want {
+	lines := "[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\nauthor = \"octocat\"\n"
+	if want := "interlude: " + file + " gives ~/work/shop no github or todo\nnext: make its block this:\n\n" + lines; code != 2 || problem.String() != want {
 		t.Fatalf("exit %d, said\n%s\nwant\n%s", code, problem.String(), want)
 	}
-	write(t, file, settings+line, 0o644)
+	write(t, file, "version = 1\n"+lines, 0o644)
 	if code := Run([]string{"issues"}, noInput, &out, &problem); code != 0 || !strings.Contains(out.String(), `"#7","title":"Say hello, by octocat"`) {
 		t.Errorf("exit %d, printed %q", code, out.String())
 	}

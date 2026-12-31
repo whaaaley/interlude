@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -101,10 +102,8 @@ func answer(args []string, stdin io.Reader) (string, *failure) {
 		return page, nil
 	case len(args) == 1 && (args[0] == "--version" || args[0] == "-v"):
 		return "interlude " + version() + "\n", nil
-	case args[0] == "issues" && len(args) == 1:
-		return list()
 	case args[0] == "issues":
-		return "", &failure{fmt.Sprintf("issues takes no source, and got %q", args[1]), "run interlude issues, and name github or todo for the project in the settings"}
+		return list(args[1:])
 	case args[0] == "remind" && len(args) == 1:
 		return "", remind(stdin)
 	case args[0] == "remind":
@@ -114,14 +113,16 @@ func answer(args []string, stdin io.Reader) (string, *failure) {
 }
 
 // list prints the issues of each source, or of none when one can't be read, since saga then keeps those it had.
-func list() (string, *failure) {
-	project, err := settings.Here()
-	var missing *settings.Unlisted
-	if errors.As(err, &missing) {
-		return "", lines(missing)
-	}
+func list(named []string) (string, *failure) {
+	project, place, err := settings.Here()
 	if err != nil {
 		return "", &failure{err.Error(), "mend the settings, whose form is in interlude help"}
+	}
+	if len(named) > 0 {
+		return "", old(named, project, place)
+	}
+	if len(project.Sources()) == 0 {
+		return "", without(project, place)
 	}
 	var all []issues.Issue
 	for _, source := range project.Sources() {
@@ -138,17 +139,63 @@ func list() (string, *failure) {
 	return string(text), nil
 }
 
-// lines says what to write for a project without a source. Where its repository can't be told right now, it guesses none.
-func lines(missing *settings.Unlisted) *failure {
+// old answers a call that names sources, as the version before took them, with how to keep exactly those.
+func old(named []string, project settings.Project, place settings.Place) *failure {
+	for _, source := range named {
+		if source != "github" && source != "todo" {
+			return &failure{fmt.Sprintf("issues takes no source, and got %q", source), "run interlude issues, and name github or todo for the project in the settings"}
+		}
+	}
+	reason := "issues takes no source, since " + place.File + " names them"
+	github, todo := slices.Contains(named, "github"), slices.Contains(named, "todo")
+	if github == (len(project.GitHub) > 0) && todo == (project.Todo != "") {
+		return &failure{reason, "run interlude issues, which lists the same"}
+	}
+	return block(reason, github, todo, project, place)
+}
+
+// without answers for a project that has no source: its repository on GitHub, or its to-do file when it has none.
+func without(project settings.Project, place settings.Place) *failure {
+	reason := place.File + " doesn't name " + place.Folder
+	if place.Block {
+		reason = place.File + " gives " + place.Folder + " no github or todo"
+	}
 	repository, err := issues.Repository()
-	if err != nil {
-		return &failure{fmt.Sprintf("%v, and %v", missing, err), "mend that and run it again to see what to write, or write the project in yourself, as interlude help says"}
+	if err == nil && repository == "" {
+		return block(reason, false, true, project, place)
 	}
-	where := "into it"
-	if missing.Block {
-		where = "into its block"
+	if err == nil {
+		project.GitHub = []string{repository}
 	}
-	return &failure{missing.Error(), "write this " + where + ":\n\n" + missing.Lines(repository, "TODO.md")}
+	return block(reason, true, false, project, place)
+}
+
+// block says what the project's block has to be. Where its repository can't be told right now, it guesses none.
+func block(reason string, github, todo bool, project settings.Project, place settings.Place) *failure {
+	if !github {
+		project.GitHub = nil
+	}
+	if github && len(project.GitHub) == 0 {
+		repository, err := issues.Repository()
+		if err == nil && repository == "" {
+			err = errors.New("this folder has no Git remote")
+		}
+		if err != nil {
+			return &failure{fmt.Sprintf("%s, and %v", reason, err), "mend that and run it again to see what to write, or write the project in yourself, as interlude help says"}
+		}
+		project.GitHub = []string{repository}
+	}
+	if !todo {
+		project.Todo = ""
+	}
+	if todo {
+		project.Todo = cmp.Or(project.Todo, "TODO.md")
+	}
+	next := "write this into it:"
+	if place.Block {
+		next = "make its block this:"
+	}
+	return &failure{reason, next + "\n\n" + place.Lines(project)}
 }
 
 func from(source string, project settings.Project) ([]issues.Issue, *failure) {

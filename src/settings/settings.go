@@ -38,35 +38,35 @@ type file struct {
 	Project map[string]Project `toml:"project"`
 }
 
-// Unlisted says that the settings give no source for the project in the current folder.
-type Unlisted struct {
+// Place is where the project in the current folder stands in the settings, or would stand.
+type Place struct {
 	File   string
 	Folder string // as the file would name it
 	New    bool   // there is no such file yet, or nothing in it
-	Block  bool   // the project's block is there, and lacks a source
+	Block  bool   // the file has a block for the project
 }
 
-func (missing *Unlisted) Error() string {
-	if missing.Block {
-		return missing.File + " gives " + missing.Folder + " no github or todo"
+// Lines writes the project's block, below the version when the file is new.
+func (place Place) Lines(project Project) string {
+	var lines []string
+	if place.New {
+		lines = append(lines, "version = 1", "")
 	}
-	return missing.File + " doesn't name " + missing.Folder
-}
-
-// Lines is what to write into the file: the project's repository on GitHub, or its to-do file when it has none.
-func (missing *Unlisted) Lines(repository, todo string) string {
-	line := "todo = " + quoted(todo)
-	if repository != "" {
-		line = "github = [" + quoted(repository) + "]"
+	lines = append(lines, "[project."+quoted(place.Folder)+"]")
+	if len(project.GitHub) > 0 {
+		var names []string
+		for _, repository := range project.GitHub {
+			names = append(names, quoted(repository))
+		}
+		lines = append(lines, "github = ["+strings.Join(names, ", ")+"]")
+		if project.Author != "" {
+			lines = append(lines, "author = "+quoted(project.Author))
+		}
 	}
-	if missing.Block {
-		return line
+	if project.Todo != "" {
+		lines = append(lines, "todo = "+quoted(project.Todo))
 	}
-	head := ""
-	if missing.New {
-		head = "version = 1\n\n"
-	}
-	return head + "[project." + quoted(missing.Folder) + "]\n" + line
+	return strings.Join(lines, "\n")
 }
 
 // quoted writes a text as TOML's basic string.
@@ -96,56 +96,52 @@ func below(folder, home string) string {
 	return "~/" + filepath.ToSlash(rest)
 }
 
-// Here gives what the settings say about the project in the current folder, or an Unlisted when they don't name it.
-func Here() (Project, error) {
+// Here gives what the settings say about the project in the current folder, which is nothing when they don't name it.
+func Here() (Project, Place, error) {
 	home, err := homeFolder()
 	if err != nil {
-		return Project{}, err
+		return Project{}, Place{}, err
 	}
 	path := filepath.Join(configFolder(home), "interlude", "interlude.toml")
 	current, err := currentFolder()
 	if err != nil {
-		return Project{}, err
+		return Project{}, Place{}, err
 	}
-	missing := &Unlisted{File: path, Folder: below(current, home)}
+	place := Place{File: path, Folder: below(current, home)}
 	text, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		missing.New = true
-		return Project{}, missing
+		place.New = true
+		return Project{}, place, nil
 	}
 	if err != nil {
-		return Project{}, err
+		return Project{}, Place{}, err
 	}
 	if strings.TrimSpace(string(text)) == "" {
-		missing.New = true
-		return Project{}, missing
+		place.New = true
+		return Project{}, place, nil
 	}
 	projects, err := Read(text, home)
 	if err != nil {
-		return Project{}, fmt.Errorf("%s: %w", path, err)
+		return Project{}, Place{}, fmt.Errorf("%s: %w", path, err)
 	}
 	var names []string
 	for _, folder := range slices.Sorted(maps.Keys(projects)) {
 		here, err := isHere(folder)
 		if err != nil {
-			return Project{}, err
+			return Project{}, Place{}, err
 		}
 		if here {
 			names = append(names, folder)
 		}
 	}
 	if len(names) > 1 {
-		return Project{}, fmt.Errorf("%s: %q and %q are one folder", path, names[0], names[1])
+		return Project{}, Place{}, fmt.Errorf("%s: %q and %q are one folder", path, names[0], names[1])
 	}
 	if len(names) == 0 {
-		return Project{}, missing
+		return Project{}, place, nil
 	}
-	project := projects[names[0]]
-	if len(project.Sources()) == 0 {
-		missing.Block = true
-		return Project{}, missing
-	}
-	return project, nil
+	place.Block = true
+	return projects[names[0]], place, nil
 }
 
 // Read gives what the file says about each project, by its folder. A folder that begins with ~ lies below home.

@@ -66,9 +66,9 @@ Each prints a reason and a `next:` line on stderr, prints no issue, and exits 2.
 | It says | What to do |
 | --- | --- |
 | `…/interlude.toml doesn't name ~/work/shop` | write the lines below it into that file |
-| `…/interlude.toml gives ~/work/shop no github or todo` | write the line below it into the project's block |
+| `…/interlude.toml gives ~/work/shop no github or todo` | make the project's block the one below it |
 | `…, and gh can't tell the repository: …` | read gh's own words after it, then run it again |
-| `issues takes no source, and got "github"` | leave it out, and name it in the settings |
+| `issues takes no source, …` | write the block below it, if there is one, and leave the source out |
 | `gh is not installed` | install it from [cli.github.com](https://cli.github.com) |
 | `gh can't read octocat/shop: …` | read gh's own words after it |
 | `can't read TODO.md: …` | make the file, or name another in the settings |
