@@ -173,6 +173,7 @@ func TestIssuesSaysWhatToWrite(t *testing.T) {
 	other := "version = 1\n\n[project.\"~/work/shop-api\"]\ntodo = \"no.md\"\n"
 	for _, test := range []struct{ name, settings, fails, lines, want string }{
 		{"no file", "", "", "version = 1\n\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
+		{"an empty file", "\n", "", "version = 1\n\n[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
 		{"a file with another project", other, "", "[project.\"~/work/shop\"]\ngithub = [\"octocat/shop\"]\n", own},
 		{"no repository on GitHub", other, "yes", "[project.\"~/work/shop\"]\n# gh names no repository here: GraphQL: Could not resolve to a Repository\ntodo = \"TODO.md\"\n", item},
 	} {

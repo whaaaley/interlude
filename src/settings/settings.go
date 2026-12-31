@@ -42,7 +42,7 @@ type file struct {
 type Unlisted struct {
 	File   string
 	Folder string // as the file would name it
-	New    bool   // there is no such file yet
+	New    bool   // there is no such file yet, or nothing in it
 }
 
 func (missing *Unlisted) Error() string { return missing.File + " doesn't name " + missing.Folder }
@@ -105,6 +105,10 @@ func Here() (Project, error) {
 	}
 	if err != nil {
 		return Project{}, err
+	}
+	if strings.TrimSpace(string(text)) == "" {
+		missing.New = true
+		return Project{}, missing
 	}
 	projects, err := Read(text, home)
 	if err != nil {
