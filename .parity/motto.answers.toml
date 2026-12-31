@@ -12,11 +12,6 @@ why = "The comment names the project the tests belong to."
 verdict = "project"
 behavior = "none, the comment names this project"
 
-[[files.".github/workflows/check.yaml".5e5f3c32890c]]
-why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
-verdict = "project"
-behavior = "which released version of the tool checks or releases the project"
-
 [[files.".github/workflows/check.yaml".82315254091c]]
 why = "A new project starts at the newest release of each tool, and motto moves its pins with its own next release."
 verdict = "project"
