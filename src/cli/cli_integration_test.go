@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -104,6 +105,20 @@ func write(t *testing.T, path, text string, mode os.FileMode) {
 	if err := os.WriteFile(path, []byte(text), mode); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// edit puts text where pattern stands in a file, and fails where it doesn't stand once.
+func edit(t *testing.T, path, pattern, text string) {
+	t.Helper()
+	old, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(pattern).FindAllIndex(old, -1)
+	if len(found) != 1 {
+		t.Fatalf("%s has %d places like %s", path, len(found), pattern)
+	}
+	write(t, path, string(old[:found[0][0]])+text+string(old[found[0][1]:]), 0o644)
 }
 
 const (
@@ -372,13 +387,13 @@ func withSaga(t *testing.T, hook string) (saga, home string) {
 			t.Fatal(err)
 		}
 	}
-	for _, folder := range []string{"sagas", filepath.Join(home, "config", "saga")} {
-		if err := os.MkdirAll(folder, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Mkdir("sagas", 0o755); err != nil {
+		t.Fatal(err)
 	}
+	// Saga asks for each of its settings and texts, and writes them itself.
+	run(t, saga, "init")
 	write(t, filepath.Join("sagas", "shop.toml"), "version = 1\nname = \"Shop\"\n\n[[step]]\nprompt = \"Open the shop\"\ncheck = { gate = \"command_succeed\", run = \"false\" }\n", 0o644)
-	write(t, filepath.Join(home, "config", "saga", "config.toml"), fmt.Sprintf("[saga.hooks]\n%s = \"'%s' %s\"\n", hook, built, hook), 0o644)
+	edit(t, filepath.Join(home, "config", "saga", "config.toml"), `\z`, fmt.Sprintf("\n[saga.hooks]\n%s = \"'%s' %s\"\n", hook, built, hook))
 	return saga, home
 }
 

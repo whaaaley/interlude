@@ -166,7 +166,7 @@ func TestRemindNamesAFolderTooDeepForASocket(t *testing.T) {
 // Saga itself runs the hook for a saga that hasn't moved for an hour.
 func TestSagaReminds(t *testing.T) {
 	saga, home := withSaga(t, "remind")
-	write(t, filepath.Join(home, "config", "saga", "prompts.toml"), "[agent.reminder]\ntext = \"{saga} has not moved for {minutes} minutes\"\n", 0o644)
+	edit(t, filepath.Join(home, "config", "saga", "prompts.toml"), `(?s)text = '''\n\{saga\} has not moved for.*?'''`, `text = "{saga} has not moved for {minutes} minutes"`)
 	run(t, saga, "start", "--session", "4f0c-a1", "shop")
 	state := filepath.Join(".saga", "state", "shop.toml")
 	text, err := os.ReadFile(state)
