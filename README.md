@@ -242,8 +242,10 @@ scripts/check github     # the page on GitHub, with gh
 When `lint` names a chart, it no longer shows what `charts.json` says or how many lines the files have: `go run github.com/whaaaley/stave@v0.1.2 count` draws it again.
 [Dogtag](https://whaaaley.github.io/dogtag/) holds each name to Conventional Files, and `scripts/check lint` runs it: `go run github.com/whaaaley/dogtag@v0.5.0`.
 The tests ask GitHub nothing, since a stand-in answers for gh.
+
 Two have saga run a hook. They are skipped where saga isn't installed, unless `SAGA_NEEDED` is set, as in CI on Linux.
 [Canon](https://github.com/whaaaley/canon) is a separate tool, and has to be installed.
+
 A GitHub page passes with a description of 115 to 140 characters, a website, at least five topics with `go` among them, and the three badges at the top of the README.
 
 ## Releases
